@@ -12190,7 +12190,7 @@ function ghOpenSetup() {
         openBtn.className = 'shrink-0 px-3 py-1 rounded-lg text-xs font-black border border-indigo-300 bg-indigo-50 text-indigo-800';
         openBtn.textContent = '🔍 Cerca';
         openBtn.onclick = () => { modal.classList.remove('hidden'); run(); document.getElementById('srcText').focus(); };
-        document.getElementById('navScreenAltro').parentNode.parentNode.appendChild(openBtn);
+        document.getElementById('navScreenCalendario').before(openBtn);
     })();
     </script>
 
@@ -12279,19 +12279,19 @@ function ghOpenSetup() {
 
         // Colore evento nel modulo
         const COLORS = ['#dc2626', '#ea580c', '#eab308', '#16a34a', '#0891b2', '#2563eb', '#9333ea', '#db2777'];
-        const colorBox = make('div', 'flex flex-wrap items-center gap-2');
+        const colorBox = make('div', 'flex flex-nowrap items-center gap-1');
         $('formCategoryDropdown').parentNode.after(colorBox);
         function drawColors() {
             colorBox.textContent = '';
-            colorBox.append(make('span', 'w-full text-[11px] font-extrabold uppercase text-slate-600', 'Colore evento'));
+            colorBox.append(make('span', 'shrink-0 text-[10px] font-extrabold uppercase text-slate-600', 'Colore'));
             ['', ...COLORS].forEach(c => {
-                const b = make('button', 'h-7 rounded-full border-2 text-[10px] font-black ' + (c ? 'w-7 ' : 'px-2 ') + ((window.formColor || '') === c ? 'border-slate-900 ring-2 ring-slate-400' : 'border-slate-200'), c ? '' : 'Categoria');
+                const b = make('button', 'shrink-0 h-5 rounded-full border-2 text-[9px] font-black ' + (c ? 'w-5 ' : 'px-1 ') + ((window.formColor || '') === c ? 'border-slate-900 ring-2 ring-slate-400' : 'border-slate-200'), c ? '' : 'Cat.');
                 b.type = 'button';
                 b.style.backgroundColor = c;
                 b.onclick = () => { window.formColor = c; drawColors(); };
                 colorBox.append(b);
             });
-            const free = make('input', 'w-9 h-8 cursor-pointer');
+            const free = make('input', 'shrink-0 w-6 h-6 cursor-pointer');
             free.type = 'color';
             free.title = 'Tavolozza libera';
             free.value = window.formColor || '#64748b';
@@ -12388,6 +12388,64 @@ function ghOpenSetup() {
             });
             requestAnimationFrame(step);
         }
+
+        // ===== ISTRUZIONI 04 =====
+        // Punto 1: Oggi e Passati nella barra viste, niente riga extra, avvio su Lista + Oggi
+        window.setListColumnsMode('1col');
+        $('txtTogglePast').closest('.sticky').style.display = 'none';
+        const chip = 'px-2 py-0.5 rounded-lg text-[11px] font-extrabold border ';
+        const todayBtn = make('button', chip + 'bg-indigo-600 text-white border-indigo-600', 'Oggi');
+        const pastChip = make('button', '', '🕘');
+        todayBtn.type = pastChip.type = 'button';
+        pastChip.title = 'Mostra/nascondi passati';
+        const paintPast = () => { pastChip.className = chip + (S().showPast ? 'bg-amber-400 border-amber-600' : 'bg-white border-slate-300 opacity-60'); };
+        todayBtn.onclick = () => { window.goToToday(); if (S().viewMode === 'list') window.scrollToTodayInList(); };
+        pastChip.onclick = () => { window.togglePastEvents(); paintPast(); };
+        paintPast();
+        $('tabMonthBtn').after(todayBtn, pastChip);
+        const switchView = window.switchView;
+        window.switchView = mode => { switchView(mode); pastChip.style.display = mode === 'list' ? '' : 'none'; };
+        setTimeout(() => window.scrollToTodayInList(), 400);
+
+        // Punto 2: Chi riguarda e Categoria sulla stessa riga dell'etichetta
+        ['formUsersSummaryBar', 'formCategorySummaryBar'].forEach(id => {
+            const bar = $(id), head = bar.previousElementSibling;
+            head.querySelector('button').remove();
+            head.classList.add('gap-2');
+            head.firstElementChild.classList.add('shrink-0');
+            bar.classList.replace('w-full', 'flex-1');
+            bar.classList.add('min-w-0');
+            head.append(bar);
+        });
+
+        // Punto 3: ordine dei campi
+        const footer = $('btnDeleteEvent').parentNode;
+        const notifBox = $('formNotificationAdvance').parentNode.parentNode;
+        const copyRow = document.querySelector('[onclick="shiftFormDates(7)"]').parentNode;
+        [$('formDate').closest('.bg-slate-50'), $('formPlace').closest('.space-y-2'), $('formVisibility').parentNode,
+            $('formRecurrence').parentNode, copyRow, $('formSubActivitiesContainer'), $('btnAddSubActivity').parentNode, notifBox]
+            .forEach(el => footer.before(el));
+
+        // Punto 4: solo l'autore modifica, gli altri in sola lettura
+        const editModal = window.openEventEditModal;
+        window.openEventEditModal = (id, date, time) => {
+            const ev = id && find(id);
+            return ev && !canDel(ev) ? window.showEventSummary(id) : editModal(id, date, time);
+        };
+        const summary = window.showEventSummary;
+        window.showEventSummary = id => {
+            summary(id);
+            const ev = find(id);
+            if (!ev) return;
+            $('btnSummaryEdit').style.display = canDel(ev) ? '' : 'none';
+            if (!canDel(ev)) info.prepend(make('div', 'text-xs font-black text-amber-700', '🔒 Sola lettura: può modificarlo solo ' + names(ev)));
+        };
+        const save = window.handleSaveEvent;
+        window.handleSaveEvent = e => {
+            const ev = find($('formEventId').value);
+            if (ev && !canDel(ev)) { e.preventDefault(); return; }
+            return save(e);
+        };
     });
     </script>
 </body>
