@@ -189,15 +189,15 @@
                             <div id="calendarShareMenu" class="hidden absolute right-0 mt-1 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-50 space-y-1">
                                 <button type="button" onclick="shareCalendarWhatsApp()" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-emerald-50 text-xs font-bold text-slate-800 transition">
                                     <i data-lucide="message-circle" class="w-4 h-4 text-emerald-600"></i>
-                                    <span>Invia su WhatsApp</span>
+                                    <span>Immagine su WhatsApp</span>
                                 </button>
                                 <button type="button" onclick="shareCalendarTelegram()" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-sky-50 text-xs font-bold text-slate-800 transition">
                                     <i data-lucide="send" class="w-4 h-4 text-sky-600"></i>
-                                    <span>Invia su Telegram</span>
+                                    <span>Immagine su Telegram</span>
                                 </button>
                                 <button type="button" onclick="exportCalendarAsImage()" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 text-xs font-bold text-indigo-900 transition border-t border-slate-100 pt-1.5 mt-1">
                                     <i data-lucide="camera" class="w-4 h-4 text-indigo-600"></i>
-                                    <span>Esporta Foto (PNG)</span>
+                                    <span>Salva immagine (PNG)</span>
                                 </button>
                             </div>
                         </div>
@@ -12447,6 +12447,498 @@ function ghOpenSetup() {
             return save(e);
         };
     });
+    </script>
+
+    <!-- ISTRUZIONI 05 - Condivisione tramite immagine (Canvas): Mese orizzontale, Settimana, Giorno/Lista, colore per persona -->
+    <script>
+    (function () {
+        const FONT = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+        const BASE = [
+            { id: 'u1', name: 'Patrizio', hex: '#1d4ed8' }, { id: 'u2', name: 'Manuela', hex: '#be185d' },
+            { id: 'u3', name: 'Asia', hex: '#7e22ce' }, { id: 'u4', name: 'Mattia', hex: '#15803d' },
+            { id: 'u5', name: 'Emma', hex: '#b45309' }, { id: 'u6', name: 'Clara', hex: '#0e7490' }
+        ];
+        const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+        const GIORNI = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+        const S = () => window.state;
+        const p2 = n => String(n).padStart(2, '0');
+        const iso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+        const font = (px, bold) => (bold ? '700 ' : '500 ') + px + 'px ' + FONT;
+        const measureCtx = document.createElement('canvas').getContext('2d');
+
+        // ---------- Colori per persona (stessa risoluzione dell'app: personale > famiglia > base) ----------
+        function userColor(id) {
+            const s = S(), pc = s.personalColorsByProfile && s.personalColorsByProfile[s.activeProfileId];
+            if (pc && pc.users && pc.users[id]) return pc.users[id];
+            if (s.familyDefaultColors && s.familyDefaultColors.users && s.familyDefaultColors.users[id]) return s.familyDefaultColors.users[id];
+            const b = BASE.find(u => u.id === id);
+            return b ? b.hex : '#334155';
+        }
+        const userName = id => (BASE.find(u => u.id === id) || {}).name || id;
+        const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+        const mix = (h, to, k) => 'rgb(' + rgb(h).map(v => Math.round(v * (1 - k) + to * k)).join(',') + ')';
+        const tint = (h, k) => mix(h, 255, k), shade = (h, k) => mix(h, 0, k);
+
+        // ---------- Dati del giorno (rispetta filtri Chi/Cosa dell'app) ----------
+        function evUsers(ev) {
+            let ids = Array.isArray(ev.users) ? ev.users.slice() : [];
+            (ev.subActivities || []).forEach(sub => { if (sub.userId && sub.userId !== 'all' && !ids.includes(sub.userId)) ids.push(sub.userId); });
+            if (ids.includes('all')) ids = BASE.map(u => u.id);
+            return ids.filter((v, i) => ids.indexOf(v) === i);
+        }
+        const timeOk = t => typeof t === 'string' && /^\d{1,2}:\d{2}/.test(t);
+        const toMin = t => { const m = String(t).match(/^(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+        function info(ev) {
+            const ids = evUsers(ev), timed = timeOk(ev.time);
+            return {
+                ids, colors: ids.length ? ids.map(userColor) : ['#64748b'], timed,
+                time: timed ? ev.time.slice(0, 5) : '', end: timeOk(ev.endTime) ? ev.endTime.slice(0, 5) : '',
+                title: ev.title || '(senza titolo)', place: ev.place || '', notes: ev.notes || ''
+            };
+        }
+        function dayItems(dateStr) {
+            return (window.getEventsForDate(dateStr) || []).map(info).sort((a, b) => {
+                if (a.timed !== b.timed) return a.timed ? 1 : -1;
+                return a.time.localeCompare(b.time) || a.title.localeCompare(b.title);
+            });
+        }
+
+        // ---------- Disegno ----------
+        function wrap(x, text, maxW, maxLines) {
+            const out = [];
+            String(text || '').split(/\n/).forEach(para => {
+                const words = para.split(/\s+/).filter(Boolean);
+                if (!words.length) { out.push(''); return; }
+                let line = '';
+                words.forEach(word => {
+                    let w = word;
+                    while (x.measureText(w).width > maxW && w.length > 1) {
+                        let n = w.length;
+                        while (n > 1 && x.measureText(w.slice(0, n)).width > maxW) n--;
+                        if (line) { out.push(line); line = ''; }
+                        out.push(w.slice(0, n));
+                        w = w.slice(n);
+                    }
+                    const t = line ? line + ' ' + w : w;
+                    if (x.measureText(t).width <= maxW) line = t; else { out.push(line); line = w; }
+                });
+                if (line) out.push(line);
+            });
+            if (maxLines && out.length > maxLines) {
+                out.length = maxLines;
+                let l = out[maxLines - 1];
+                while (l.length > 1 && x.measureText(l + '…').width > maxW) l = l.slice(0, -1);
+                out[maxLines - 1] = l.replace(/\s+$/, '') + '…';
+            }
+            return out;
+        }
+        function rr(x, px, py, w, h, r) {
+            x.beginPath();
+            if (x.roundRect) x.roundRect(px, py, w, h, r); else x.rect(px, py, w, h);
+        }
+        function colorBar(x, px, py, w, h, colors) {
+            const seg = h / colors.length;
+            colors.forEach((c, i) => { x.fillStyle = c; x.fillRect(px, py + i * seg, w, seg + 0.5); });
+        }
+        // Legenda colori dei familiari (a capo automatico). Ritorna l'altezza usata.
+        function legend(x, px, py, maxW, draw) {
+            let cx = px, cy = py;
+            const hh = 50;
+            x.font = font(26, true);
+            BASE.forEach(u => {
+                const w = x.measureText(u.name).width + 62;
+                if (cx + w > px + maxW && cx > px) { cx = px; cy += hh + 10; }
+                if (draw) {
+                    x.fillStyle = tint(userColor(u.id), 0.85);
+                    rr(x, cx, cy, w, hh, 25); x.fill();
+                    x.fillStyle = userColor(u.id);
+                    x.beginPath(); x.arc(cx + 26, cy + hh / 2, 11, 0, Math.PI * 2); x.fill();
+                    x.fillStyle = shade(userColor(u.id), 0.5);
+                    x.textBaseline = 'middle'; x.fillText(u.name, cx + 46, cy + hh / 2 + 1); x.textBaseline = 'alphabetic';
+                }
+                cx += w + 14;
+            });
+            return cy + hh - py;
+        }
+        function header(x, W, title, sub, draw) {
+            if (draw) {
+                x.fillStyle = '#3730a3'; x.fillRect(0, 0, W, 130);
+                x.fillStyle = '#ffffff'; x.font = font(66, true); x.textBaseline = 'middle';
+                x.fillText(title, 40, 52);
+                if (sub) { x.font = font(30, false); x.fillStyle = '#c7d2fe'; x.fillText(sub, 40, 102); }
+                x.textBaseline = 'alphabetic';
+                const t = 'Agenda Famiglia';
+                x.font = font(30, true); x.fillStyle = '#e0e7ff';
+                x.fillText(t, W - 40 - x.measureText(t).width, 78);
+            }
+        }
+        function footer(x, W, y, draw) {
+            if (!draw) return;
+            const d = new Date();
+            x.font = font(22, false); x.fillStyle = '#94a3b8';
+            x.fillText('Immagine generata il ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear() + ' alle ' + p2(d.getHours()) + ':' + p2(d.getMinutes()), 40, y);
+        }
+        // Chip evento (usata in Mese e giorno intero): barra colori persona + sfondo tenue + testo grande
+        function chip(x, px, py, w, lines, lh, colors, lineFont) {
+            const h = lines.length * lh + 14;
+            x.fillStyle = tint(colors[0], colors.length > 1 ? 0.9 : 0.82);
+            rr(x, px, py, w, h, 8); x.fill();
+            x.save(); rr(x, px, py, w, h, 8); x.clip(); colorBar(x, px, py, 10, h, colors); x.restore();
+            x.fillStyle = colors.length > 1 ? '#0f172a' : shade(colors[0], 0.6);
+            x.font = lineFont;
+            lines.forEach((l, i) => x.fillText(l, px + 20, py + 7 + lh - 8 + i * lh));
+            if (colors.length > 1) colors.forEach((c, i) => {
+                x.fillStyle = c; x.beginPath(); x.arc(px + w - 14 - i * 20, py + 17, 8, 0, Math.PI * 2); x.fill();
+            });
+            return h;
+        }
+
+        // ---------- MESE (orizzontale) ----------
+        function monthPass(x, W, draw, Hfinal) {
+            const s = S(), Y = s.calendarYear, Mo = s.calendarMonth, M = 40, cw = (W - 2 * M) / 7;
+            const off = (new Date(Y, Mo, 1).getDay() + 6) % 7, dim = new Date(Y, Mo + 1, 0).getDate(), weeks = Math.ceil((off + dim) / 7);
+            const cells = [], lf = font(25, true);
+            for (let d = 1; d <= dim; d++) {
+                x.font = lf;
+                cells.push(dayItems(Y + '-' + p2(Mo + 1) + '-' + p2(d)).map(it => {
+                    const res = it.colors.length > 1 ? it.colors.length * 20 : 0;
+                    const lines = wrap(x, (it.time ? it.time + ' ' : '') + it.title, cw - 12 - 30 - res, 5);
+                    return { it, lines, h: lines.length * 31 + 14 };
+                }));
+            }
+            const rowH = [];
+            for (let w = 0; w < weeks; w++) {
+                let mx = 0;
+                for (let c = 0; c < 7; c++) {
+                    const d = w * 7 + c - off + 1;
+                    if (d < 1 || d > dim) continue;
+                    mx = Math.max(mx, cells[d - 1].reduce((a, b) => a + b.h + 6, 0));
+                }
+                rowH.push(Math.max(190, 56 + mx + 10));
+            }
+            x.font = font(26, true);
+            const lh = legend(x, M, 150, W - 2 * M, false);
+            const gridTop = 150 + lh + 24, wdH = 54;
+            const natural = gridTop + wdH + rowH.reduce((a, b) => a + b, 0) + 70;
+            if (!draw) return natural;
+            const extra = Math.max(0, Hfinal - natural) / weeks;
+            x.fillStyle = '#f1f5f9'; x.fillRect(0, 0, W, Hfinal);
+            header(x, W, MESI[Mo] + ' ' + Y, 'Calendario del mese', true);
+            legend(x, M, 150, W - 2 * M, true);
+            x.font = font(28, true); x.fillStyle = '#475569';
+            ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].forEach((n, i) => {
+                x.fillText(n, M + i * cw + 12, gridTop + 38);
+            });
+            const todayIso = iso(new Date());
+            let y = gridTop + wdH;
+            for (let w = 0; w < weeks; w++) {
+                const rh = rowH[w] + extra;
+                for (let c = 0; c < 7; c++) {
+                    const d = w * 7 + c - off + 1, px = M + c * cw;
+                    const out = d < 1 || d > dim;
+                    x.fillStyle = out ? '#e2e8f0' : (c >= 5 ? '#fff7ed' : '#ffffff');
+                    x.fillRect(px, y, cw, rh);
+                    x.strokeStyle = '#cbd5e1'; x.lineWidth = 2; x.strokeRect(px, y, cw, rh);
+                    if (out) continue;
+                    const dIso = Y + '-' + p2(Mo + 1) + '-' + p2(d), isToday = dIso === todayIso;
+                    if (isToday) { x.strokeStyle = '#4f46e5'; x.lineWidth = 6; x.strokeRect(px + 3, y + 3, cw - 6, rh - 6); }
+                    x.font = font(32, true); x.fillStyle = isToday ? '#4f46e5' : (c === 6 ? '#dc2626' : '#0f172a');
+                    x.fillText(String(d), px + 12, y + 40);
+                    let cy = y + 56;
+                    cells[d - 1].forEach(cell => {
+                        cy += chip(x, px + 6, cy, cw - 12, cell.lines, 31, cell.it.colors, lf) + 6;
+                    });
+                }
+                y += rh;
+            }
+            footer(x, W, Hfinal - 26, true);
+            return natural;
+        }
+
+        // ---------- SETTIMANA ----------
+        function weekPass(x, W0, draw, Hfinal) {
+            const s = S(), start = new Date(s.weekStartDate), M = 30, gut = 96;
+            const days = [];
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(start); d.setDate(d.getDate() + i);
+                days.push({ d, iso: iso(d), items: dayItems(iso(d)) });
+            }
+            let lo = 8 * 60, hi = 20 * 60;
+            days.forEach(dy => dy.items.forEach(it => {
+                if (!it.timed) return;
+                const a = toMin(it.time), b = it.end ? toMin(it.end) : a + 60;
+                lo = Math.min(lo, Math.floor(a / 60) * 60);
+                hi = Math.max(hi, Math.ceil(Math.max(b, a + 45) / 60) * 60);
+            }));
+            hi = Math.min(hi, 24 * 60);
+            const HH = 140, ppm = HH / 60;
+            // lane (colonne) per eventi sovrapposti
+            let maxLanes = 1;
+            days.forEach(dy => {
+                const tl = dy.items.filter(i => i.timed).map(it => {
+                    const a = toMin(it.time); let b = it.end ? toMin(it.end) : a + 60;
+                    if (b <= a) b = a + 60;
+                    return { it, a, b: Math.max(b, a + 45) };
+                });
+                let cluster = [], cEnd = -1;
+                const flush = () => { const n = cluster.reduce((m, e) => Math.max(m, e.lane + 1), 1); cluster.forEach(e => e.n = n); maxLanes = Math.max(maxLanes, n); cluster = []; };
+                tl.forEach(e => {
+                    if (cluster.length && e.a >= cEnd) { flush(); cEnd = -1; }
+                    const used = cluster.filter(o => o.b > e.a).map(o => o.lane);
+                    let lane = 0; while (used.includes(lane)) lane++;
+                    e.lane = lane; cluster.push(e); cEnd = Math.max(cEnd, e.b);
+                });
+                flush();
+                dy.tl = tl;
+            });
+            const colW = Math.max(300, maxLanes * 250), W = M * 2 + gut + 7 * colW;
+            const lf = font(24, true);
+            // fascia "tutto il giorno"
+            days.forEach(dy => {
+                x.font = lf;
+                dy.ad = dy.items.filter(i => !i.timed).map(it => {
+                    const lines = wrap(x, it.title, colW - 12 - 30, 4);
+                    return { it, lines };
+                });
+                dy.adH = dy.ad.reduce((a, b) => a + b.lines.length * 30 + 14 + 6, 0);
+            });
+            const adH = Math.max(0, ...days.map(d => d.adH));
+            x.font = font(26, true);
+            const legH = legend(x, M, 150, W - 2 * M, false);
+            const top = 150 + legH + 20, headH = 96, adTop = top + headH, gridTop = adTop + (adH ? adH + 12 : 0);
+            const natural = gridTop + (hi - lo) * ppm + 70;
+            if (!draw) return { H: natural, W };
+            x.fillStyle = '#f8fafc'; x.fillRect(0, 0, W, natural);
+            const e = new Date(start); e.setDate(e.getDate() + 6);
+            header(x, W, 'Settimana ' + start.getDate() + ' ' + MESI[start.getMonth()].slice(0, 3).toLowerCase() + ' - ' + e.getDate() + ' ' + MESI[e.getMonth()].slice(0, 3).toLowerCase() + ' ' + e.getFullYear(), 'Calendario della settimana', true);
+            legend(x, M, 150, W - 2 * M, true);
+            const todayIso = iso(new Date());
+            days.forEach((dy, i) => {
+                const px = M + gut + i * colW, isToday = dy.iso === todayIso;
+                x.fillStyle = isToday ? '#e0e7ff' : '#ffffff';
+                x.fillRect(px, top, colW, gridTop + (hi - lo) * ppm - top);
+                x.fillStyle = isToday ? '#4f46e5' : '#334155'; x.fillRect(px, top, colW, headH);
+                x.fillStyle = '#ffffff'; x.font = font(30, true); x.textAlign = 'center';
+                x.fillText(GIORNI[i], px + colW / 2, top + 40);
+                x.font = font(30, false); x.fillText(dy.d.getDate() + ' ' + MESI[dy.d.getMonth()].slice(0, 3).toLowerCase(), px + colW / 2, top + 78);
+                x.textAlign = 'left';
+                let cy = adTop + 6;
+                dy.ad.forEach(a => { cy += chip(x, px + 6, cy, colW - 12, a.lines, 30, a.it.colors, lf) + 6; });
+            });
+            // griglia oraria
+            x.font = font(24, true);
+            for (let m = lo; m <= hi; m += 60) {
+                const y = gridTop + (m - lo) * ppm;
+                x.strokeStyle = '#cbd5e1'; x.lineWidth = 2;
+                x.beginPath(); x.moveTo(M + gut - 10, y); x.lineTo(W - M, y); x.stroke();
+                x.fillStyle = '#475569'; x.fillText(p2(m / 60 % 24) + ':00', M + 4, y + 8);
+            }
+            x.strokeStyle = '#94a3b8'; x.lineWidth = 2;
+            for (let i = 0; i <= 7; i++) { const px = M + gut + i * colW; x.beginPath(); x.moveTo(px, top); x.lineTo(px, gridTop + (hi - lo) * ppm); x.stroke(); }
+            // eventi a orario
+            days.forEach((dy, i) => {
+                const px = M + gut + i * colW;
+                dy.tl.forEach(ev => {
+                    const lw = (colW - 8) / ev.n, bx = px + 4 + ev.lane * lw, by = gridTop + (ev.a - lo) * ppm + 2, bh = (ev.b - ev.a) * ppm - 4, bw = lw - 4;
+                    const cols = ev.it.colors;
+                    x.save();
+                    x.fillStyle = tint(cols[0], cols.length > 1 ? 0.88 : 0.78);
+                    rr(x, bx, by, bw, bh, 8); x.fill();
+                    rr(x, bx, by, bw, bh, 8); x.clip();
+                    colorBar(x, bx, by, 12, bh, cols);
+                    x.fillStyle = cols.length > 1 ? '#0f172a' : shade(cols[0], 0.6);
+                    x.font = font(22, true);
+                    const head = ev.it.time + (ev.it.end ? '-' + ev.it.end : '');
+                    x.fillText(head, bx + 20, by + 28);
+                    x.font = lf;
+                    const maxL = Math.max(1, Math.floor((bh - 36) / 29));
+                    wrap(x, ev.it.title, bw - 30, maxL).forEach((l, k) => x.fillText(l, bx + 20, by + 58 + k * 29));
+                    x.restore();
+                    if (cols.length > 1) cols.forEach((c, k) => { x.fillStyle = c; x.beginPath(); x.arc(bx + bw - 14 - k * 20, by + 17, 8, 0, Math.PI * 2); x.fill(); });
+                });
+            });
+            footer(x, W, natural - 26, true);
+            return { H: natural, W };
+        }
+
+        // ---------- GIORNO / LISTA (verticale) ----------
+        function listPass(x, W, draw, Hfinal, dates, title, sub) {
+            const M = 40, inner = W - 2 * M;
+            x.font = font(26, true);
+            const legH = legend(x, M, 150, inner, false);
+            let y = 150 + legH + 30;
+            const blocks = [];
+            dates.forEach(ds => {
+                const [Y, Mo, D] = ds.split('-').map(Number), dt = new Date(Y, Mo - 1, D);
+                const label = GIORNI[(dt.getDay() + 6) % 7] + ' ' + D + ' ' + MESI[Mo - 1].toLowerCase() + ' ' + Y;
+                const items = dayItems(ds).map(it => {
+                    const tw = 250;
+                    x.font = font(40, true);
+                    const tl = wrap(x, it.title, inner - 48 - tw - 20, 4);
+                    x.font = font(30, false);
+                    const pl = it.place ? wrap(x, 'Luogo: ' + it.place, inner - 48 - tw - 20, 2) : [];
+                    const nl = it.notes ? wrap(x, it.notes, inner - 48 - tw - 20, 4) : [];
+                    x.font = font(28, true);
+                    const names = it.ids.map(id => ({ id, name: userName(id), w: x.measureText(userName(id)).width + 36 }));
+                    let rows = 1, cx = 0;
+                    names.forEach(n => { if (cx + n.w > inner - 48 - tw - 20 && cx > 0) { rows++; cx = 0; } n.row = rows - 1; n.x = cx; cx += n.w + 10; });
+                    const h = 24 + Math.max(tl.length * 48 + pl.length * 38 + nl.length * 38 + rows * 52 + 10, 90) + 20;
+                    return { it, tl, pl, nl, names, h, tw };
+                });
+                const empty = items.length === 0;
+                const bh = 76 + (empty ? 90 : items.reduce((a, b) => a + b.h + 16, 0)) + 20;
+                blocks.push({ label, items, empty, y, bh }); y += bh;
+            });
+            const natural = y + 60;
+            if (!draw) return natural;
+            x.fillStyle = '#f1f5f9'; x.fillRect(0, 0, W, Hfinal);
+            header(x, W, title, sub, true);
+            legend(x, M, 150, inner, true);
+            blocks.forEach(b => {
+                x.fillStyle = '#1e293b'; rr(x, M, b.y, inner, 64, 14); x.fill();
+                x.fillStyle = '#ffffff'; x.font = font(36, true); x.textBaseline = 'middle'; x.fillText(b.label, M + 24, b.y + 33); x.textBaseline = 'alphabetic';
+                let cy = b.y + 76;
+                if (b.empty) {
+                    x.fillStyle = '#ffffff'; rr(x, M, cy, inner, 80, 14); x.fill();
+                    x.fillStyle = '#64748b'; x.font = font(32, false); x.fillText('Nessun impegno in programma', M + 24, cy + 52);
+                }
+                b.items.forEach(c => {
+                    const cols = c.it.colors;
+                    x.save();
+                    x.fillStyle = '#ffffff'; rr(x, M, cy, inner, c.h, 16); x.fill();
+                    rr(x, M, cy, inner, c.h, 16); x.clip();
+                    x.fillStyle = tint(cols[0], 0.9); x.fillRect(M, cy, c.tw + 28, c.h);
+                    colorBar(x, M, cy, 18, c.h, cols);
+                    x.restore();
+                    x.fillStyle = shade(cols[0], 0.55); x.font = font(38, true);
+                    if (c.it.timed) {
+                        x.fillText(c.it.time, M + 40, cy + 56);
+                        if (c.it.end) { x.font = font(30, false); x.fillText('fino ' + c.it.end, M + 40, cy + 98); }
+                    } else { x.font = font(30, true); x.fillText('Tutto il', M + 40, cy + 54); x.fillText('giorno', M + 40, cy + 92); }
+                    const tx = M + 48 + c.tw; let ty = cy + 24;
+                    x.fillStyle = '#0f172a'; x.font = font(40, true);
+                    c.tl.forEach(l => { ty += 48; x.fillText(l, tx, ty - 8); });
+                    x.fillStyle = '#475569'; x.font = font(30, false);
+                    c.pl.forEach(l => { ty += 38; x.fillText(l, tx, ty - 8); });
+                    c.nl.forEach(l => { ty += 38; x.fillText(l, tx, ty - 8); });
+                    ty += 10;
+                    c.names.forEach(n => {
+                        const col = userColor(n.id), nx = tx + n.x, ny = ty + n.row * 52;
+                        x.fillStyle = col; rr(x, nx, ny, n.w, 44, 22); x.fill();
+                        x.fillStyle = '#ffffff'; x.font = font(28, true); x.textBaseline = 'middle'; x.fillText(n.name, nx + 18, ny + 23); x.textBaseline = 'alphabetic';
+                    });
+                    cy += c.h + 16;
+                });
+            });
+            footer(x, W, Hfinal - 24, true);
+            return natural;
+        }
+
+        // ---------- Costruzione immagine in base alla vista attiva ----------
+        function build() {
+            const s = S(), mode = s.viewMode, today = new Date();
+            let canvas;
+            const make = (W, H) => { const c = document.createElement('canvas'); c.width = Math.round(W); c.height = Math.round(H); return c; };
+            if (mode === 'month') {
+                let W = 2400, H = monthPass(measureCtx, W, false);
+                while (H > W * 0.8 && W < 6000) { W += 400; H = monthPass(measureCtx, W, false); }
+                H = Math.max(H, W * 9 / 16);
+                canvas = make(W, H);
+                monthPass(canvas.getContext('2d'), W, true, canvas.height);
+            } else if (mode === 'week') {
+                const dims = weekPass(measureCtx, 0, false);
+                canvas = make(dims.W, dims.H);
+                weekPass(canvas.getContext('2d'), dims.W, true, canvas.height);
+            } else {
+                const W = 1200; let dates, title, sub;
+                if (mode === 'day') {
+                    dates = [iso(s.singleDayDate)];
+                    const d = s.singleDayDate;
+                    title = GIORNI[(d.getDay() + 6) % 7] + ' ' + d.getDate(); sub = MESI[d.getMonth()] + ' ' + d.getFullYear();
+                } else {
+                    dates = [];
+                    for (let i = 0; i < 90 && dates.length < 14; i++) {
+                        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+                        if (i === 0 || dayItems(iso(d)).length) dates.push(iso(d));
+                    }
+                    title = 'Prossimi impegni'; sub = 'Dal ' + today.getDate() + ' ' + MESI[today.getMonth()].toLowerCase() + ' ' + today.getFullYear();
+                }
+                const H = listPass(measureCtx, W, false, 0, dates, title, sub);
+                canvas = make(W, H);
+                listPass(canvas.getContext('2d'), W, true, canvas.height, dates, title, sub);
+            }
+            return { canvas, name: 'agenda_famiglia_' + mode + '_' + iso(today) + '.png' };
+        }
+
+        // ---------- Messaggi, anteprima, condivisione ----------
+        function note(msg) {
+            let t = document.getElementById('img05Toast');
+            if (!t) {
+                t = document.createElement('div'); t.id = 'img05Toast';
+                t.className = 'fixed left-1/2 -translate-x-1/2 bottom-6 z-[10000] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xl';
+                document.body.append(t);
+            }
+            t.textContent = msg; t.style.display = '';
+            clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 3500);
+        }
+        function preview(canvas, blob, name, file) {
+            const old = document.getElementById('img05Modal'); if (old) old.remove();
+            const url = URL.createObjectURL(blob);
+            const m = document.createElement('div');
+            m.id = 'img05Modal';
+            m.className = 'fixed inset-0 z-[9999] bg-slate-900/80 flex items-center justify-center p-3';
+            m.innerHTML = '<div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-full flex flex-col overflow-hidden">' +
+                '<div class="px-4 py-2.5 border-b border-slate-200 text-sm font-black text-slate-800">Anteprima immagine da inviare</div>' +
+                '<div class="p-3 overflow-auto bg-slate-100 flex-1"><img alt="Anteprima calendario" class="mx-auto max-w-full h-auto rounded-lg shadow"></div>' +
+                '<div class="p-3 flex flex-wrap gap-2 justify-end border-t border-slate-200"></div></div>';
+            m.querySelector('img').src = url;
+            const bar = m.lastChild.lastChild;
+            const btn = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = 'px-3.5 py-2 rounded-xl text-xs font-black ' + cls; b.onclick = fn; bar.append(b); return b; };
+            if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+                btn('Condividi…', 'bg-emerald-600 text-white', () => navigator.share({ files: [file], title: 'Agenda Famiglia' }).catch(() => {}));
+            }
+            btn('Scarica immagine', 'bg-indigo-600 text-white', () => {
+                const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+                note('Immagine scaricata: ora puoi allegarla su Telegram o altrove');
+            });
+            if (navigator.clipboard && window.ClipboardItem) {
+                btn('Copia immagine', 'bg-sky-600 text-white', () => {
+                    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+                        .then(() => note('Immagine copiata: incollala (Ctrl+V) in Telegram o altrove'))
+                        .catch(() => note('Copia non consentita dal browser: usa "Scarica immagine"'));
+                });
+            }
+            btn('Chiudi', 'bg-slate-200 text-slate-800', () => { m.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); });
+            m.addEventListener('click', e => { if (e.target === m) bar.lastChild.click(); });
+            document.body.append(m);
+        }
+        const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform));
+
+        window.shareCalendarImage = async function () {
+            if (window.closeAllDropdowns) window.closeAllDropdowns();
+            note('Creo l\'immagine del calendario...');
+            try {
+                const { canvas, name } = build();
+                const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+                if (!blob) throw new Error('blob nullo');
+                const file = new File([blob], name, { type: 'image/png' });
+                if (isMobile() && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try { await navigator.share({ files: [file], title: 'Agenda Famiglia' }); return; }
+                    catch (e) { if (e && e.name === 'AbortError') return; }
+                }
+                preview(canvas, blob, name, file);
+            } catch (err) {
+                console.error(err);
+                note('Non sono riuscito a creare l\'immagine');
+            }
+        };
+        // Dopo il codice originale (che definisce le vecchie funzioni di condivisione testo): le sostituisco
+        const hook = () => { window.shareCalendarWhatsApp = window.shareCalendarTelegram = window.exportCalendarAsImage = window.shareCalendarImage; };
+        hook();
+        window.addEventListener('DOMContentLoaded', hook);
+        window.addEventListener('load', hook);
+        window.buildCalendarImage05 = build;
+    })();
     </script>
 </body>
 </html>
