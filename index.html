@@ -12835,20 +12835,28 @@ function ghOpenSetup() {
         }
 
         // ---------- Costruzione immagine in base alla vista attiva ----------
-        function build() {
+        function build(opts) {
             const s = S(), mode = s.viewMode, today = new Date();
             let canvas;
-            const make = (W, H) => { const c = document.createElement('canvas'); c.width = Math.round(W); c.height = Math.round(H); return c; };
+            // Alta risoluzione: la tela e' piu' grande (fino a 2,5x) ma il disegno resta nelle stesse coordinate logiche
+            const make = (W, H) => {
+                const sc = Math.max(0.5, Math.min(2.5, Math.sqrt(14e6 / (W * H)), 12000 / Math.max(W, H)));
+                const c = document.createElement('canvas');
+                c.width = Math.round(W * sc); c.height = Math.round(H * sc);
+                c.getContext('2d').scale(c.width / W, c.height / H);
+                c._H = H;
+                return c;
+            };
             if (mode === 'month') {
                 let W = 2400, H = monthPass(measureCtx, W, false);
                 while (H > W * 0.8 && W < 6000) { W += 400; H = monthPass(measureCtx, W, false); }
                 H = Math.max(H, W * 9 / 16);
                 canvas = make(W, H);
-                monthPass(canvas.getContext('2d'), W, true, canvas.height);
+                monthPass(canvas.getContext('2d'), W, true, canvas._H);
             } else if (mode === 'week') {
                 const dims = weekPass(measureCtx, 0, false);
                 canvas = make(dims.W, dims.H);
-                weekPass(canvas.getContext('2d'), dims.W, true, canvas.height);
+                weekPass(canvas.getContext('2d'), dims.W, true, canvas._H);
             } else {
                 const W = 1200; let dates, title, sub;
                 if (mode === 'day') {
@@ -12856,16 +12864,19 @@ function ghOpenSetup() {
                     const d = s.singleDayDate;
                     title = GIORNI[(d.getDay() + 6) % 7] + ' ' + d.getDate(); sub = MESI[d.getMonth()] + ' ' + d.getFullYear();
                 } else {
+                    const r = (opts && opts.range) || { from: iso(today), days: 3 };
+                    const [fy, fm, fd] = r.from.split('-').map(Number);
+                    const n = Math.max(1, Math.min(31, r.days || 3));
                     dates = [];
-                    for (let i = 0; i < 90 && dates.length < 14; i++) {
-                        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
-                        if (i === 0 || dayItems(iso(d)).length) dates.push(iso(d));
-                    }
-                    title = 'Prossimi impegni'; sub = 'Dal ' + today.getDate() + ' ' + MESI[today.getMonth()].toLowerCase() + ' ' + today.getFullYear();
+                    for (let i = 0; i < n; i++) dates.push(iso(new Date(fy, fm - 1, fd + i)));
+                    const f = new Date(fy, fm - 1, fd), l = new Date(fy, fm - 1, fd + n - 1);
+                    const lab = d => d.getDate() + ' ' + MESI[d.getMonth()].toLowerCase() + ' ' + d.getFullYear();
+                    title = n === 1 ? 'Impegni del giorno' : 'Impegni di ' + n + ' giorni';
+                    sub = n === 1 ? lab(f) : 'Dal ' + lab(f) + ' al ' + lab(l);
                 }
                 const H = listPass(measureCtx, W, false, 0, dates, title, sub);
                 canvas = make(W, H);
-                listPass(canvas.getContext('2d'), W, true, canvas.height, dates, title, sub);
+                listPass(canvas.getContext('2d'), W, true, canvas._H, dates, title, sub);
             }
             return { canvas, name: 'agenda_famiglia_' + mode + '_' + iso(today) + '.png' };
         }
@@ -12914,11 +12925,51 @@ function ghOpenSetup() {
         }
         const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform));
 
+        // Vista Lista: chiede il periodo (da / a / numero di giorni, oggi compreso). Default: 3 giorni.
+        function askRange() {
+            return new Promise(resolve => {
+                const old = document.getElementById('img05Range'); if (old) old.remove();
+                const addDays = (s, n) => { const [y, mo, d] = s.split('-').map(Number); return iso(new Date(y, mo - 1, d + n)); };
+                const diff = (a, b) => { const pa = a.split('-').map(Number), pb = b.split('-').map(Number); return Math.round((new Date(pb[0], pb[1] - 1, pb[2]) - new Date(pa[0], pa[1] - 1, pa[2])) / 86400000); };
+                const inp = 'mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-bold normal-case select-text';
+                const m = document.createElement('div');
+                m.id = 'img05Range';
+                m.className = 'fixed inset-0 z-[9999] bg-slate-900/70 flex items-center justify-center p-4';
+                m.innerHTML = '<div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-4 space-y-3">' +
+                    '<div class="text-sm font-black text-slate-800">Quali giorni vuoi condividere?</div>' +
+                    '<div class="grid grid-cols-2 gap-2">' +
+                    '<label class="text-[11px] font-extrabold uppercase text-slate-600">Dal<input id="img05From" type="date" class="' + inp + '"></label>' +
+                    '<label class="text-[11px] font-extrabold uppercase text-slate-600">Al<input id="img05To" type="date" class="' + inp + '"></label></div>' +
+                    '<label class="block text-[11px] font-extrabold uppercase text-slate-600">Numero di giorni (oggi compreso)<input id="img05Days" type="number" min="1" max="31" inputmode="numeric" class="' + inp + '"></label>' +
+                    '<div class="flex gap-2 justify-end pt-1">' +
+                    '<button type="button" id="img05Cancel" class="px-3.5 py-2 rounded-xl text-xs font-black bg-slate-200 text-slate-800">Annulla</button>' +
+                    '<button type="button" id="img05Ok" class="px-3.5 py-2 rounded-xl text-xs font-black bg-indigo-600 text-white">Crea immagine</button></div></div>';
+                document.body.append(m);
+                const from = m.querySelector('#img05From'), to = m.querySelector('#img05To'), days = m.querySelector('#img05Days');
+                from.value = iso(new Date()); days.value = 3; to.value = addDays(from.value, 2);
+                const fromDays = () => { let n = parseInt(days.value, 10); if (!(n >= 1)) n = 1; if (n > 31) n = 31; days.value = n; to.value = addDays(from.value, n - 1); };
+                from.onchange = () => { if (from.value) fromDays(); };
+                days.oninput = () => { if (days.value !== '') fromDays(); };
+                to.onchange = () => {
+                    if (!to.value || !from.value) return;
+                    let n = diff(from.value, to.value) + 1;
+                    if (n < 1) n = 1; if (n > 31) n = 31;
+                    days.value = n; to.value = addDays(from.value, n - 1);
+                };
+                const done = v => { m.remove(); resolve(v); };
+                m.querySelector('#img05Cancel').onclick = () => done(null);
+                m.addEventListener('click', e => { if (e.target === m) done(null); });
+                m.querySelector('#img05Ok').onclick = () => { if (!from.value) return; fromDays(); done({ from: from.value, days: parseInt(days.value, 10) }); };
+            });
+        }
+
         window.shareCalendarImage = async function () {
             if (window.closeAllDropdowns) window.closeAllDropdowns();
+            const opts = {};
+            if (S().viewMode === 'list') { const range = await askRange(); if (!range) return; opts.range = range; }
             note('Creo l\'immagine del calendario...');
             try {
-                const { canvas, name } = build();
+                const { canvas, name } = build(opts);
                 const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
                 if (!blob) throw new Error('blob nullo');
                 const file = new File([blob], name, { type: 'image/png' });
