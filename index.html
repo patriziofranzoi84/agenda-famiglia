@@ -1620,25 +1620,25 @@
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
                     <span>Elimina</span>
                 </button>
-                <div class="flex items-center gap-1.5 sm:gap-2">
+                <div class="grid grid-flow-col grid-rows-2 gap-1.5 [&>button]:justify-center [&>button]:min-w-[6.5rem]">
                     <button type="button" id="btnSummaryCopyNextWeek" onclick="copyEventToNextWeekFromSummary()"
-                            class="px-2.5 sm:px-3 py-2 rounded-xl bg-purple-50 border border-purple-200 hover:bg-purple-100 text-purple-700 font-bold text-xs shadow-2xs transition flex items-center gap-1.5"
+                            class="order-3 px-2.5 sm:px-3 py-2 rounded-xl bg-purple-50 border border-purple-200 hover:bg-purple-100 text-purple-700 font-bold text-xs shadow-2xs transition flex items-center gap-1.5"
                             title="Copia questo appuntamento alla settimana successiva (+7 giorni)">
                         <i data-lucide="calendar-plus" class="w-4 h-4 text-purple-600"></i>
                         <span>+1 Sett.</span>
                     </button>
                     <button type="button" id="btnSummaryCopyMultiWeeks" onclick="promptCopyEventToMultipleWeeks()"
-                            class="px-2 sm:px-2.5 py-2 rounded-xl bg-purple-50 border border-purple-200 hover:bg-purple-100 text-purple-700 font-bold text-xs shadow-2xs transition flex items-center gap-1"
+                            class="order-4 px-2 sm:px-2.5 py-2 rounded-xl bg-purple-50 border border-purple-200 hover:bg-purple-100 text-purple-700 font-bold text-xs shadow-2xs transition flex items-center gap-1"
                             title="Copia questo appuntamento per più settimane consecutive (es. 2, 4, 8 settimane)">
                         <span>+N Sett.</span>
                     </button>
                     <button type="button" id="btnSummaryDuplicate" onclick="duplicateEventFromSummary()"
-                            class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs shadow-2xs transition flex items-center gap-1.5">
+                            class="order-2 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs shadow-2xs transition flex items-center gap-1.5">
                         <i data-lucide="copy" class="w-4 h-4 text-slate-600"></i>
                         <span>Duplica</span>
                     </button>
                     <button type="button" id="btnSummaryEdit" onclick="editEventFromSummary()"
-                            class="px-3.5 sm:px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5">
+                            class="order-1 px-3.5 sm:px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5">
                         <i data-lucide="edit-3" class="w-4 h-4"></i>
                         <span>Modifica</span>
                     </button>
@@ -4873,7 +4873,7 @@ function ghOpenSetup() {
 
                         ${hol ? `<div class="text-[8.5px] font-bold text-amber-700 truncate leading-none mb-1">🎉 ${escapeHtml(hol)}</div>` : ''}
 
-                        <div class="space-y-0.5 overflow-hidden flex-1">
+                        <div class="month-list space-y-0.5 overflow-hidden flex-1">
                             ${(() => {
                                 if (state.monthHidePast && dateStr < today) {
                                     return '<div class="text-[8px] font-semibold text-slate-300 italic pt-2 text-center select-none">Passato</div>';
@@ -4883,7 +4883,7 @@ function ghOpenSetup() {
                                     ...allDayEvents.map(ev => ({ isAllDay: true, title: ev.title, category: ev.category, ev })),
                                     ...timedItems
                                 ];
-                                const displayItems = monthItems.slice(0, 3);
+                                const displayItems = window.monthScroll ? monthItems : monthItems.slice(0, 3);
                                 let res = displayItems.map(item => {
                                     if (item.isSteppedGroup) {
                                         const cat = catsMap[item.category] || catsMap.sport || catsMap.famiglia;
@@ -4954,7 +4954,7 @@ function ghOpenSetup() {
                                     }
                                 }).join('');
 
-                                if (monthItems.length > 3) {
+                                if (monthItems.length > 3 && !window.monthScroll) {
                                     res += `<div class="text-[8px] font-bold text-slate-400 text-center leading-none mt-0.5">+${monthItems.length - 3} altri</div>`;
                                 }
                                 return res;
@@ -9354,6 +9354,7 @@ function ghOpenSetup() {
                 visibility,
                 isCompleted,
                 needsRecategorize: false,
+                ...(window.extraEventFields ? window.extraEventFields(id) : {}),
                 updatedAt: new Date().toISOString()
             };
 
@@ -10741,6 +10742,7 @@ function ghOpenSetup() {
                 id: newId,
                 date: nextDate,
                 endDate: nextEndDate,
+                ...(window.newCopyFields?.() || {}),
                 isCompleted: false,
                 updatedAt: new Date().toISOString()
             };
@@ -10782,6 +10784,7 @@ function ghOpenSetup() {
                     id: newId,
                     date: nextDate,
                     endDate: nextEndDate,
+                    ...(window.newCopyFields?.() || {}),
                     isCompleted: false,
                     updatedAt: new Date().toISOString()
                 };
@@ -11134,6 +11137,7 @@ function ghOpenSetup() {
                 recurrenceDays: 1,
                 recurrenceWeekday: 1,
                 recurrenceUntil: '',
+                ...(window.newCopyFields?.() || {}),
                 isCompleted: false,
                 updatedAt: new Date().toISOString()
             };
@@ -11981,6 +11985,7 @@ function ghOpenSetup() {
                         recurrence: 'none',
                         notificationAdvance: 'none',
                         personalTimer: 'sound_timer',
+                        createdBy: state.loggedUserId || state.activeProfileId,
                         visibility: 'all',
                         isCompleted: false,
                         updatedAt: new Date().toISOString()
@@ -12075,6 +12080,315 @@ function ghOpenSetup() {
             if (saved) applyAppFontScale(Number(saved));
             updateHeaderClock();
         });
+
+        // Ponte per i blocchi ISTRUZIONI 03
+        window.rerenderMonth = () => renderMonthView();
+        window.saveEventCloud = ev => {
+            ev.updatedAt = new Date().toISOString();
+            persistEventsLocally();
+            setDoc(doc(null, 'artifacts', appId, 'public', 'data', 'family_events_rev16', ev.id), ev).catch(() => {});
+            renderApp();
+        };
+    </script>
+
+    <!-- ISTRUZIONI 03 - Punto 1: ricerca eventi e copia rapida (blocco autonomo) -->
+    <script>
+    (function () {
+        const USERS = { u1: 'Patrizio', u2: 'Manuela', u3: 'Asia', u4: 'Mattia', u5: 'Emma', u6: 'Clara' };
+        const CATS = { famiglia: 'Famiglia', personali: 'Personali', scuola: 'Scuola', lavoro: 'Lavoro', sport: 'Sport', mediche: 'Mediche', pagamenti: 'Pagamenti', altro: 'Altro' };
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        const longDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+        const usersOf = e => [...new Set([...(e.users || []), ...(e.subActivities || []).map(s => s.userId)])].filter(u => u && u !== 'all');
+
+        // Stesse regole di visibilità del calendario
+        function canSee(e) {
+            const me = window.state.activeProfileId, mine = usersOf(e).includes(me);
+            if (e.visibility === 'assigned_only') return mine;
+            if (e.visibility === 'private_patrizio') return me === 'u1';
+            if (e.visibility === 'admins_only') return mine || me === 'u1' || me === 'u2';
+            return true;
+        }
+
+        // Prossima data utile (per gli eventi ripetuti), ignorando i filtri Chi/Cosa
+        function nextDates(list) {
+            const st = window.state, u = st.selectedUsers, c = st.selectedCategories, out = {};
+            const wanted = new Set(list.filter(e => e.recurrence && e.recurrence !== 'none').map(e => e.id));
+            if (!wanted.size || !window.getEventsForDate) return out;
+            st.selectedUsers = Object.keys(USERS);
+            st.selectedCategories = [...new Set([...Object.keys(CATS), ...list.map(e => e.category)])];
+            try {
+                const d = new Date();
+                for (let i = 0; i < 400 && wanted.size; i++, d.setDate(d.getDate() + 1)) {
+                    const day = iso(d);
+                    window.getEventsForDate(day).forEach(e => { if (wanted.delete(e.id)) out[e.id] = day; });
+                }
+            } finally { st.selectedUsers = u; st.selectedCategories = c; }
+            return out;
+        }
+
+        function run() {
+            const words = norm(document.getElementById('srcText').value).split(/\s+/).filter(Boolean);
+            const who = document.getElementById('srcUser').value, cat = document.getElementById('srcCat').value;
+            const box = document.getElementById('srcResults');
+            if (!words.length && !who && !cat) { box.innerHTML = '<p class="text-xs text-slate-400 italic p-2">Scrivi qualcosa oppure scegli persona o categoria.</p>'; return; }
+            const found = window.state.events.filter(e => {
+                if (!canSee(e) || (who && !usersOf(e).includes(who)) || (cat && e.category !== cat)) return false;
+                const d = e.date || '';
+                const hay = norm([e.title, e.notes, e.subcategory, e.place, CATS[e.category] || e.category, d, d.split('-').reverse().join('/'), longDate(d), e.time,
+                    ...usersOf(e).map(x => USERS[x]), ...(e.subActivities || []).map(s => s.title), ...(e.schedule || []).map(s => s.notes)].join(' '));
+                return words.every(w => hay.includes(w));
+            });
+            const next = nextDates(found), today = iso(new Date());
+            const when = e => next[e.id] || e.date || '';
+            found.sort((a, b) => {
+                const x = when(a), y = when(b), px = x < today, py = y < today;
+                if (px !== py) return px ? 1 : -1;
+                return px ? y.localeCompare(x) : (x + (a.time || '')).localeCompare(y + (b.time || ''));
+            });
+            box.innerHTML = (found.length ? '<p class="text-[10px] font-black uppercase text-slate-400 px-1">' + found.length + ' risultati' + (found.length > 60 ? ' (primi 60)' : '') + '</p>' : '<p class="text-xs text-slate-500 p-2">Nessun evento trovato.</p>') +
+                found.slice(0, 60).map(e => {
+                    const day = when(e);
+                    return '<div class="p-2.5 rounded-xl border border-slate-200 ' + (day < today ? 'bg-slate-100' : 'bg-white') + ' space-y-1">' +
+                        '<div class="text-sm font-black text-slate-900">' + esc(e.title || 'Senza titolo') + '</div>' +
+                        '<div class="text-xs font-bold text-indigo-700">' + esc(longDate(day)) + (next[e.id] ? ' (si ripete)' : '') + ' · ' + esc(e.time || 'Tutto il giorno') + (e.endTime ? ' - ' + esc(e.endTime) : '') + '</div>' +
+                        '<div class="text-[11px] font-semibold text-slate-500">' + esc(CATS[e.category] || e.category) + ' · ' + esc(usersOf(e).map(x => USERS[x] || x).join(', ')) + '</div>' +
+                        '<div class="flex gap-2 pt-1" data-id="' + esc(e.id) + '" data-day="' + esc(day) + '">' +
+                        [['open', 'Apri'], ['day', 'Vai al giorno'], ['copy', 'Copia']].map(b => '<button type="button" data-act="' + b[0] + '" class="flex-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-black text-slate-700">' + b[1] + '</button>').join('') +
+                        '</div></div>';
+                }).join('');
+        }
+
+        const opts = o => Object.entries(o).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('');
+        const modal = document.createElement('div');
+        modal.id = 'searchModal';
+        modal.className = 'hidden fixed inset-0 z-50 bg-slate-900/60 flex items-start justify-center p-2';
+        const field = 'px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold';
+        modal.innerHTML = '<div class="bg-slate-50 w-full max-w-lg rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden">' +
+            '<div class="px-4 py-3 bg-indigo-600 text-white flex justify-between items-center"><b>Cerca eventi</b><button type="button" id="srcClose" class="px-2 font-black">✕</button></div>' +
+            '<div class="p-3 space-y-2 border-b border-slate-200"><input id="srcText" type="search" placeholder="Titolo, note, data (es. 14/12 o dicembre), persona..." class="w-full ' + field + '">' +
+            '<div class="grid grid-cols-2 gap-2"><select id="srcUser" class="' + field + '"><option value="">Tutte le persone</option>' + opts(USERS) + '</select>' +
+            '<select id="srcCat" class="' + field + '"><option value="">Tutte le categorie</option>' + opts(CATS) + '</select></div></div>' +
+            '<div id="srcResults" class="p-3 space-y-2 overflow-y-auto thin-scroll"></div></div>';
+        // Inserita prima del riepilogo, così Apri e Copia compaiono sopra la ricerca
+        const anchor = document.getElementById('eventSummaryModal');
+        anchor.parentNode.insertBefore(modal, anchor);
+        modal.addEventListener('input', run);
+        modal.addEventListener('click', ev => {
+            if (ev.target === modal || ev.target.id === 'srcClose') return modal.classList.add('hidden');
+            const btn = ev.target.closest('[data-act]');
+            if (!btn) return;
+            const id = btn.parentNode.dataset.id;
+            if (btn.dataset.act === 'open') window.showEventSummary(id);
+            else if (btn.dataset.act === 'copy') window.openDuplicateEventModal(id);
+            else { modal.classList.add('hidden'); window.openDayTimelineModal(btn.parentNode.dataset.day); }
+        });
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'shrink-0 px-3 py-1 rounded-lg text-xs font-black border border-indigo-300 bg-indigo-50 text-indigo-800';
+        openBtn.textContent = '🔍 Cerca';
+        openBtn.onclick = () => { modal.classList.remove('hidden'); run(); document.getElementById('srcText').focus(); };
+        document.getElementById('navScreenAltro').parentNode.parentNode.appendChild(openBtn);
+    })();
+    </script>
+
+    <!-- ISTRUZIONI 03 - Punti 2, 4, 5: autore e avvisi, scorrimento Mese, colore evento -->
+    <style>#activeProfileSelect { display: none !important; }</style>
+    <script>
+    window.addEventListener('DOMContentLoaded', () => {
+        const N = { u1: 'Patrizio', u2: 'Manuela', u3: 'Asia', u4: 'Mattia', u5: 'Emma', u6: 'Clara' };
+        const $ = id => document.getElementById(id);
+        const S = () => window.state;
+        const me = () => S().loggedUserId || S().activeProfileId;
+        const find = id => S().events.find(e => e.id === id);
+        const make = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls || ''; if (text) e.textContent = text; return e; };
+        window.changeActiveProfile = () => {};
+
+        // Chi può cancellare: l'autore; per i vecchi eventi Patrizio/Manuela in base a chi è dentro
+        const owners = ev => {
+            if (ev.createdBy) return [ev.createdBy];
+            const inside = [...(ev.users || []), ...(ev.subActivities || []).map(s => s.userId)];
+            const parents = ['u1', 'u2'].filter(u => inside.includes(u));
+            return parents.length ? parents : ['u1', 'u2'];
+        };
+        const names = ev => owners(ev).map(u => N[u] || u).join(' o ');
+        const canDel = ev => owners(ev).includes(me());
+        const pending = ev => (ev.alerts || []).filter(a => !a.readAt);
+
+        function ask(ev) {
+            const text = prompt('Solo ' + names(ev) + ' può cancellare. Scrivi l\'avviso (cancellazione o modifica):', 'Per favore cancella questo appuntamento');
+            if (!text || !text.trim()) return;
+            ev.alerts = [...(ev.alerts || []), { from: me(), text: text.trim(), at: new Date().toISOString(), readAt: null }];
+            window.saveEventCloud(ev);
+            alert('Avviso inviato a ' + names(ev));
+        }
+        const guard = (name, getId) => {
+            const original = window[name];
+            window[name] = (...args) => {
+                const ev = find(getId(...args));
+                return ev && !canDel(ev) ? ask(ev) : original(...args);
+            };
+        };
+        guard('deleteEventFromSummary', () => window.currentSummaryEventId);
+        guard('handleDeleteCurrentEvent', () => $('formEventId').value);
+        guard('deleteEventWithSync', id => id);
+
+        window.extraEventFields = id => {
+            const old = find(id), out = {};
+            if (!old) out.createdBy = me();
+            if (old && old.createdBy) out.createdBy = old.createdBy;
+            if (old && old.alerts) out.alerts = old.alerts;
+            if (window.formColor) out.color = window.formColor;
+            return out;
+        };
+        window.newCopyFields = () => ({ createdBy: me(), alerts: [] });
+
+        // Riepilogo: autore e avvisi
+        const info = make('div', 'space-y-2');
+        $('summaryRecategorizeAlert').before(info);
+        const showSummary = window.showEventSummary;
+        window.showEventSummary = id => {
+            showSummary(id);
+            const ev = find(id);
+            if (!ev) return;
+            info.textContent = '';
+            if (ev.createdBy !== me()) info.append(make('div', 'text-xs font-bold text-slate-500', ev.createdBy ? 'Creato da ' + (N[ev.createdBy] || ev.createdBy) : 'Autore non registrato (appuntamento precedente). Può cancellarlo: ' + names(ev)));
+            pending(ev).forEach(a => info.append(make('div', 'p-2.5 rounded-xl bg-rose-50 border-2 border-rose-300 text-xs font-bold text-rose-900', '(!) ' + (N[a.from] || a.from) + ': ' + a.text)));
+            if (pending(ev).length && canDel(ev)) {
+                const row = make('div', 'flex gap-2');
+                [['Ho letto, modifico', true], ['Ho letto, lascio così', false]].forEach(([label, edit]) => {
+                    const b = make('button', 'flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-black', label);
+                    b.type = 'button';
+                    b.onclick = () => {
+                        const now = new Date().toISOString(), cur = find(id);
+                        if (!cur) return;
+                        pending(cur).forEach(a => { a.readAt = now; a.readBy = me(); });
+                        window.saveEventCloud(cur);
+                        if (edit) window.editEventFromSummary(); else window.showEventSummary(id);
+                    };
+                    row.append(b);
+                });
+                info.append(row);
+            }
+            const label = $('btnSummaryDelete').querySelector('span');
+            if (label) label.textContent = canDel(ev) ? 'Elimina' : 'Avvisa';
+            if (ev.color) $('summaryCategoryBadge').style.backgroundColor = ev.color;
+        };
+
+        // Colore evento nel modulo
+        const COLORS = ['#dc2626', '#ea580c', '#eab308', '#16a34a', '#0891b2', '#2563eb', '#9333ea', '#db2777'];
+        const colorBox = make('div', 'flex flex-wrap items-center gap-2');
+        $('formCategoryDropdown').parentNode.after(colorBox);
+        function drawColors() {
+            colorBox.textContent = '';
+            colorBox.append(make('span', 'w-full text-[11px] font-extrabold uppercase text-slate-600', 'Colore evento'));
+            ['', ...COLORS].forEach(c => {
+                const b = make('button', 'h-7 rounded-full border-2 text-[10px] font-black ' + (c ? 'w-7 ' : 'px-2 ') + ((window.formColor || '') === c ? 'border-slate-900 ring-2 ring-slate-400' : 'border-slate-200'), c ? '' : 'Categoria');
+                b.type = 'button';
+                b.style.backgroundColor = c;
+                b.onclick = () => { window.formColor = c; drawColors(); };
+                colorBox.append(b);
+            });
+            const free = make('input', 'w-9 h-8 cursor-pointer');
+            free.type = 'color';
+            free.title = 'Tavolozza libera';
+            free.value = window.formColor || '#64748b';
+            free.onchange = () => { window.formColor = free.value; drawColors(); };
+            colorBox.append(free);
+        }
+        const openEdit = window.openEventEditModal;
+        window.openEventEditModal = (id, date, time) => {
+            openEdit(id, date, time);
+            const ev = id && find(id);
+            window.formColor = (ev && ev.color) || '';
+            drawColors();
+            $('btnDeleteEvent').textContent = !ev || canDel(ev) ? 'Elimina' : 'Avvisa';
+        };
+
+        // Colore e (!) sulle schede del calendario
+        const mix = (hex, to, k) => 'rgb(' + [1, 3, 5].map(i => Math.round(parseInt(hex.substr(i, 2), 16) * (1 - k) + to * k)).join(',') + ')';
+        const alertBtn = make('button', 'hidden shrink-0 px-3 py-1 rounded-lg text-xs font-black bg-rose-600 text-white');
+        alertBtn.type = 'button';
+        $('navScreenAltro').parentNode.parentNode.append(alertBtn);
+        function decorate() {
+            const mine = S().events.filter(e => pending(e).length && canDel(e));
+            const label = mine.length ? '(!) ' + mine.length : '';
+            if (alertBtn.textContent !== label) {
+                alertBtn.textContent = label;
+                alertBtn.classList.toggle('hidden', !label);
+            }
+            alertBtn.onclick = () => mine[0] && window.showEventSummary(mine[0].id);
+            document.querySelectorAll('[onclick*="openEventModal(\'"]:not(button):not([data-decor]), [data-item]:not([data-decor])').forEach(el => {
+                el.dataset.decor = '1';
+                let id = (el.getAttribute('onclick').match(/openEventModal\('([^']+)'/) || [])[1];
+                if (el.dataset.item) { const item = JSON.parse(el.dataset.item); id = item.eventId || (item.ev && item.ev.id); }
+                const ev = find(id);
+                if (!ev) return;
+                if (ev.color) {
+                    el.style.backgroundColor = mix(ev.color, 255, 0.65);
+                    el.style.borderColor = ev.color;
+                    el.style.color = mix(ev.color, 0, 0.65);
+                    const dot = el.querySelector('span.rounded-full[class*="w-1.5"]');
+                    if (dot) dot.style.backgroundColor = ev.color;
+                }
+                if (pending(ev).length) {
+                    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+                    el.append(make('span', 'absolute top-0 right-0 z-20 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-black', '!'));
+                }
+            });
+        }
+        new MutationObserver(decorate).observe(document.body, { childList: true, subtree: true });
+        decorate();
+
+        // Scorrimento automatico vista Mese (ping-pong)
+        let paused = false;
+        const pastBtn = $('btnToggleMonthPast');
+        const bar = make('div', 'flex items-center gap-1.5 ml-auto');
+        const cls = 'px-2.5 py-1 rounded-xl text-xs font-bold border border-slate-300 bg-white';
+        const onBtn = make('button', cls, '↕ Scorri');
+        const pauseBtn = make('button', cls + ' hidden', '⏸ Pausa');
+        const speed = make('input', 'w-20 hidden');
+        Object.assign(speed, { type: 'range', min: 5, max: 60, title: 'Velocità' });
+        speed.value = localStorage.getItem('agenda_famiglia_scroll_speed') || 15;
+        speed.oninput = () => localStorage.setItem('agenda_famiglia_scroll_speed', speed.value);
+        bar.append(onBtn, pauseBtn, speed);
+        pastBtn.before(bar);
+        onBtn.onclick = () => {
+            window.monthScroll = !window.monthScroll;
+            paused = false;
+            pauseBtn.textContent = '⏸ Pausa';
+            onBtn.textContent = window.monthScroll ? '⏹ Stop' : '↕ Scorri';
+            [pauseBtn, speed].forEach(e => e.classList.toggle('hidden', !window.monthScroll));
+            window.rerenderMonth();
+            if (window.monthScroll) requestAnimationFrame(step);
+        };
+        pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? '▶ Riprendi' : '⏸ Pausa'; };
+        let last = 0;
+        function step(now) {
+            if (!window.monthScroll) return;
+            const dt = Math.min(now - last, 100) / 1000;
+            last = now;
+            document.querySelectorAll('.month-list').forEach(el => {
+                if (el.children.length <= 3 || !el.offsetHeight) return;
+                if (!el._ready) {
+                    el.style.maxHeight = (el.children[3].offsetTop - el.children[0].offsetTop) + 'px';
+                    el.style.flex = 'none';
+                    el.style.overflowY = 'auto';
+                    el.style.scrollbarWidth = 'none';
+                    Object.assign(el, { _ready: true, _pos: 0, _dir: 1, _wait: now + 1000 });
+                }
+                if (paused) { el._pos = el.scrollTop; return; }
+                if (now < el._wait) return;
+                const max = el.scrollHeight - el.clientHeight;
+                el._pos = Math.max(0, Math.min(max, el._pos + el._dir * speed.value * dt));
+                el.scrollTop = el._pos;
+                if (el._pos <= 0 || el._pos >= max) { el._dir = -el._dir; el._wait = now + 1200; }
+            });
+            requestAnimationFrame(step);
+        }
+    });
     </script>
 </body>
 </html>
