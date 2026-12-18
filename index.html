@@ -13353,6 +13353,7 @@ function ghOpenSetup() {
                 }
             } catch (e) { fsApi = false; }
             updateFsBar();
+            setRot(90); // default: orizzontale (0° raggiungibile col tasto Rotazione)
         }
         function exitFs() {
             rotAngle = 0;
@@ -13518,7 +13519,9 @@ function ghOpenSetup() {
     <!-- ISTRUZIONI 11: barra schermo intero trasparente a riposo e trascinabile con pressione prolungata -->
     <style>
         #calFsBar { touch-action: none; transition: opacity .25s; }
-        #calFsBar.fs-rest { opacity: .3; }
+        #calFsBar.fs-rest { opacity: 1; background: rgba(15,23,42,.15) !important; border: 2px dashed #dc2626 !important; box-shadow: none !important; }
+        #calFsBar.fs-rest > * { opacity: .15; }
+        [data-fs-enter] { background: #facc15 !important; color: #1c1917 !important; border: 2px solid #a16207 !important; }
         #calFsBar.fs-drag { opacity: .9; outline: 2px dashed #fbbf24; }
     </style>
     <script>
@@ -13547,10 +13550,30 @@ function ghOpenSetup() {
         function rest() { if (!dragging) bar.classList.add('fs-rest'); }
 
         // A riposo: trasparente. Al tocco sulla barra: piena. Tocco fuori: di nuovo trasparente.
+        var wasFs = false;
+        function sync() {
+            var rotated = document.body.classList.contains('cal-rot');
+            if (rotated) {
+                var w = bar.offsetWidth, h = bar.offsetHeight;
+                bar.style.transformOrigin = '0 0';
+                bar.style.transform = 'rotate(90deg)';
+                bar.style.left = (h + 8) + 'px';
+                bar.style.top = Math.max(8, window.innerHeight - w - 8) + 'px';
+                bar.style.right = 'auto'; bar.style.bottom = 'auto';
+            } else {
+                bar.style.transform = ''; bar.style.transformOrigin = '';
+                bar.style.left = 'auto'; bar.style.top = 'auto';
+                bar.style.right = '8px'; bar.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + 8px)';
+                restore();
+            }
+        }
         new MutationObserver(function () {
-            if (document.body.classList.contains('cal-fs')) { bar.classList.add('fs-rest'); restore(); }
+            var fs = document.body.classList.contains('cal-fs');
+            if (fs && !wasFs) bar.classList.add('fs-rest');
+            wasFs = fs;
+            if (fs) sync();
         }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-        window.addEventListener('resize', restore);
+        window.addEventListener('resize', function () { if (wasFs) setTimeout(sync, 200); });
         document.addEventListener('pointerdown', function (e) { if (!bar.contains(e.target)) rest(); }, true);
 
         bar.addEventListener('pointerdown', function (e) {
@@ -13560,6 +13583,7 @@ function ghOpenSetup() {
             startX = e.clientX; startY = e.clientY;
             clearTimeout(timer);
             timer = setTimeout(function () {
+                if (document.body.classList.contains('cal-rot')) return; // ruotata: barra fissa
                 var r = bar.getBoundingClientRect();
                 offX = startX - r.left; offY = startY - r.top;
                 dragging = true; swallow = true;
