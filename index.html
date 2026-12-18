@@ -13515,6 +13515,81 @@ function ghOpenSetup() {
         else init();
     })();
     </script>
+    <!-- ISTRUZIONI 11: barra schermo intero trasparente a riposo e trascinabile con pressione prolungata -->
+    <style>
+        #calFsBar { touch-action: none; transition: opacity .25s; }
+        #calFsBar.fs-rest { opacity: .3; }
+        #calFsBar.fs-drag { opacity: .9; outline: 2px dashed #fbbf24; }
+    </style>
+    <script>
+    (function () {
+        var bar = document.getElementById('calFsBar');
+        if (!bar) return;
+        var KEY = 'agenda_fs_bar_pos_v2', HOLD_MS = 450, MOVE_PX = 8;
+        var dragging = false, timer = null, startX = 0, startY = 0, offX = 0, offY = 0, swallow = false;
+
+        function clampPos(x, y) {
+            var w = bar.offsetWidth, h = bar.offsetHeight;
+            return { x: Math.min(Math.max(4, x), Math.max(4, window.innerWidth - w - 4)), y: Math.min(Math.max(4, y), Math.max(4, window.innerHeight - h - 4)) };
+        }
+        function place(x, y) {
+            var p = clampPos(x, y);
+            bar.style.left = p.x + 'px'; bar.style.top = p.y + 'px';
+            bar.style.right = 'auto'; bar.style.bottom = 'auto';
+            return p;
+        }
+        function restore() {
+            try {
+                var s = JSON.parse(localStorage.getItem(KEY) || 'null');
+                if (s && typeof s.x === 'number' && typeof s.y === 'number' && bar.offsetWidth) place(s.x, s.y);
+            } catch (e) {}
+        }
+        function rest() { if (!dragging) bar.classList.add('fs-rest'); }
+
+        // A riposo: trasparente. Al tocco sulla barra: piena. Tocco fuori: di nuovo trasparente.
+        new MutationObserver(function () {
+            if (document.body.classList.contains('cal-fs')) { bar.classList.add('fs-rest'); restore(); }
+        }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        window.addEventListener('resize', restore);
+        document.addEventListener('pointerdown', function (e) { if (!bar.contains(e.target)) rest(); }, true);
+
+        bar.addEventListener('pointerdown', function (e) {
+            // il primo tocco su barra trasparente la attiva soltanto, senza premere il tasto sotto
+            swallow = bar.classList.contains('fs-rest');
+            bar.classList.remove('fs-rest');
+            startX = e.clientX; startY = e.clientY;
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                var r = bar.getBoundingClientRect();
+                offX = startX - r.left; offY = startY - r.top;
+                dragging = true; swallow = true;
+                bar.classList.add('fs-drag');
+                try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+                place(r.left, r.top);
+                if (navigator.vibrate) navigator.vibrate(20);
+            }, HOLD_MS);
+        });
+        bar.addEventListener('pointermove', function (e) {
+            if (dragging) { place(e.clientX - offX, e.clientY - offY); return; }
+            if (timer && (Math.abs(e.clientX - startX) > MOVE_PX || Math.abs(e.clientY - startY) > MOVE_PX)) { clearTimeout(timer); timer = null; }
+        });
+        function end() {
+            clearTimeout(timer); timer = null;
+            if (!dragging) return;
+            dragging = false;
+            bar.classList.remove('fs-drag');
+            var r = bar.getBoundingClientRect();
+            try { localStorage.setItem(KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (e) {}
+        }
+        bar.addEventListener('pointerup', end);
+        bar.addEventListener('pointercancel', end);
+        bar.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        // dopo trascinamento o primo tocco di attivazione, il click non deve arrivare ai pulsanti
+        bar.addEventListener('click', function (e) {
+            if (swallow) { e.stopPropagation(); e.preventDefault(); swallow = false; }
+        }, true);
+    })();
+    </script>
 </body>
 </html>
 
