@@ -13099,7 +13099,7 @@ function ghOpenSetup() {
             <button type="button" id="btnFsZoomReset" title="Zoom al 100%" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-black active:scale-95 transition">0</button>
             <button type="button" id="btnFsZoomIn" title="Aumenta zoom" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-base font-black active:scale-95 transition">+</button>
         </span>
-        <button type="button" id="btnFsRotate" title="Rotazione: tocca per girare di 90&deg; (spenta a 0&deg;, verde quando attiva)" style="display:none" class="h-8 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-black active:scale-95 transition">&#10227;<span id="lblFsRot"></span></button>
+        <button type="button" id="btnFsRotate" title="Rotazione 90&deg;: tocca per attivare/disattivare (verde = attiva)" style="display:none" class="h-8 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-black active:scale-95 transition">&#10227;<span id="lblFsRot"></span></button>
         <button type="button" id="btnFsExit" title="Esci dallo schermo intero (Esc)" class="h-8 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black active:scale-95 transition">&#10005; Esci</button>
     </div>
     <script>
@@ -13484,7 +13484,7 @@ function ghOpenSetup() {
             var fsExit = $('btnFsExit'), fsPrev = $('btnFsPrev'), fsNext = $('btnFsNext'), fsToday = $('btnFsToday'), fsRst = $('btnFsZoomReset');
             if (fsExit) fsExit.addEventListener('click', exitFs);
             var fsRot = $('btnFsRotate');
-            if (fsRot) fsRot.addEventListener('click', function () { setRot((rotAngle + 90) % 360); });
+            if (fsRot) fsRot.addEventListener('click', function () { setRot(rotAngle ? 0 : 90); }); // toggle: solo 0° <-> 90°
             var fsZOut = $('btnFsZoomOut'), fsZIn = $('btnFsZoomIn');
             var fsZoomStep = function (dir) {
                 var v = currentCalView();
