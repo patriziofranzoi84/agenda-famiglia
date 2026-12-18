@@ -13086,21 +13086,26 @@ function ghOpenSetup() {
         body.cal-fs > header, body.cal-fs > footer, body.cal-fs .fs-hide { display: none !important; }
         body.cal-fs > main { padding: 0 !important; }
         #calFsBar { display: none; }
-        body.cal-fs #calFsBar { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 16px); }
+        body.cal-fs #calFsBar { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-width: calc(100vw - 16px); }
+        #calFsBar .fs-tool { flex: 1 1 0; min-width: 34px; height: 32px; border-radius: 12px; color: #fff; font-weight: 900; font-size: 15px; line-height: 1; transition: transform .1s; }
+        #calFsBar .fs-tool:active { transform: scale(.93); }
     </style>
     <div id="calFsBar" style="position:fixed; right:8px; bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); z-index:45;"
          class="items-center gap-1 px-1.5 py-1 rounded-2xl bg-slate-900/90 text-white shadow-2xl border border-slate-700">
-        <div id="calFsHandle" title="Tieni premuto e trascina per spostare la barra (doppio tocco: posizione iniziale)" style="touch-action:none;cursor:grab" class="w-6 h-8 rounded-xl bg-slate-700 flex items-center justify-center text-slate-300 text-base select-none">&#10303;</div>
-        <button type="button" id="btnFsPrev" title="Indietro nel tempo" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-black active:scale-95 transition">&#9664;</button>
-        <button type="button" id="btnFsToday" title="Torna a oggi" class="h-8 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-[11px] font-black max-w-[84px] truncate active:scale-95 transition"><span id="lblFsPeriod">Oggi</span></button>
-        <button type="button" id="btnFsNext" title="Avanti nel tempo" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-black active:scale-95 transition">&#9654;</button>
-        <span id="fsZoomGroup" class="inline-flex items-center gap-1">
-            <button type="button" id="btnFsZoomOut" title="Riduci zoom" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-base font-black active:scale-95 transition">&minus;</button>
-            <button type="button" id="btnFsZoomReset" title="Zoom al 100%" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-black active:scale-95 transition">0</button>
-            <button type="button" id="btnFsZoomIn" title="Aumenta zoom" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-base font-black active:scale-95 transition">+</button>
-        </span>
-        <button type="button" id="btnFsRotate" title="Rotazione 90&deg;: tocca per attivare/disattivare (verde = attiva)" style="display:none" class="h-8 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-black active:scale-95 transition">&#10227;<span id="lblFsRot"></span></button>
-        <button type="button" id="btnFsExit" title="Esci dallo schermo intero (Esc)" class="h-8 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black active:scale-95 transition">&#10005; Esci</button>
+        <!-- Riga sopra: cambio rapido periodo + uscita -->
+        <div class="flex items-center gap-1">
+            <button type="button" id="btnFsPrev" title="Periodo precedente" class="w-8 h-7 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-black active:scale-95 transition">&#9664;</button>
+            <button type="button" id="btnFsToday" title="Torna a oggi" class="flex-1 min-w-[64px] max-w-[110px] h-7 px-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-[11px] font-black truncate active:scale-95 transition"><span id="lblFsPeriod">Oggi</span></button>
+            <button type="button" id="btnFsNext" title="Periodo successivo" class="w-8 h-7 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-black active:scale-95 transition">&#9654;</button>
+            <button type="button" id="btnFsExit" title="Esci dallo schermo intero (Esc)" class="h-7 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black active:scale-95 transition">&#10005;</button>
+        </div>
+        <!-- Riga sotto: + / - / 0 / Rotazione (solo Settimana e Mese) -->
+        <div id="fsToolsRow" class="flex items-center gap-1">
+            <button type="button" id="btnFsZoomIn" title="Ingrandisci" class="fs-tool" style="background:#2563eb">+</button>
+            <button type="button" id="btnFsZoomOut" title="Riduci" class="fs-tool" style="background:#ea580c">&minus;</button>
+            <button type="button" id="btnFsZoomReset" title="Zoom al 100%" class="fs-tool" style="background:#e2e8f0;color:#0f172a">0</button>
+            <button type="button" id="btnFsRotate" title="Rotazione 90&deg;: tocca per attivare/disattivare" class="fs-tool" style="background:#6d28d9">&#10227;<span id="lblFsRot" style="font-size:10px"></span></button>
+        </div>
     </div>
     <script>
     (function () {
@@ -13255,20 +13260,15 @@ function ghOpenSetup() {
             if (t && l) l.textContent = (t.textContent || '').trim() || 'Oggi';
             var v = currentCalView(), zoomable = (v === 'month' || v === 'week');
             var z = v === 'month' ? monthZoom : (v === 'week' ? weekZoom : 1);
-            var zg = $('fsZoomGroup'), rb = $('btnFsZoomReset');
-            if (zg) zg.style.display = zoomable ? '' : 'none';
-            if (rb) {
-                var zc = Math.abs(z - 1) > 0.001;
-                rb.style.background = zc ? '#fbbf24' : '';
-                rb.style.color = zc ? '#0f172a' : '';
-            }
+            var tr = $('fsToolsRow'), rb = $('btnFsZoomReset');
+            if (tr) tr.style.display = zoomable ? '' : 'none';
+            if (rb) rb.style.boxShadow = (Math.abs(z - 1) > 0.001) ? '0 0 0 2px #fbbf24' : '';
             var rr = $('btnFsRotate'), rl = $('lblFsRot');
             if (rr) {
-                rr.style.display = (isFs() && zoomable) ? '' : 'none';
-                rr.style.background = rotAngle ? '#16a34a' : '';
+                rr.style.background = rotAngle ? '#d946ef' : '#6d28d9';
+                rr.style.boxShadow = rotAngle ? '0 0 0 2px #fff' : '';
             }
             if (rl) rl.textContent = rotAngle ? ' ' + rotAngle + '\u00b0' : '';
-            if (typeof applyBarPos === 'function') applyBarPos();
         }
 
         // ---------- ROTAZIONE MANUALE (Settimana / Mese, solo schermo intero) ----------
@@ -13353,38 +13353,6 @@ function ghOpenSetup() {
                 }
             } catch (e) { fsApi = false; }
             updateFsBar();
-            applyBarPos();
-        }
-
-        // ---------- BARRA TRASCINABILE (posizione salvata per dispositivo) ----------
-        var POS_KEY = 'agenda_fs_bar_pos';
-        function barEl() { return $('calFsBar'); }
-        function placeBar(x, y) {
-            var bar = barEl();
-            if (!bar) return;
-            var m = 4, w = bar.offsetWidth, h = bar.offsetHeight;
-            var maxX = Math.max(m, window.innerWidth - w - m), maxY = Math.max(m, window.innerHeight - h - m);
-            bar.style.left = Math.min(maxX, Math.max(m, x)) + 'px';
-            bar.style.top = Math.min(maxY, Math.max(m, y)) + 'px';
-            bar.style.right = 'auto';
-            bar.style.bottom = 'auto';
-        }
-        function loadBarPos() {
-            try {
-                var o = JSON.parse(localStorage.getItem(POS_KEY));
-                if (o && isFinite(o.x) && isFinite(o.y)) return o;
-            } catch (e) {}
-            return null;
-        }
-        function applyBarPos() {
-            var bar = barEl();
-            if (!bar || !isFs()) return;
-            var o = loadBarPos();
-            if (o) { placeBar(o.x, o.y); return; }
-            bar.style.left = '';
-            bar.style.top = '';
-            bar.style.right = '8px';
-            bar.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + 8px)';
         }
         function exitFs() {
             rotAngle = 0;
@@ -13495,40 +13463,8 @@ function ghOpenSetup() {
             if (fsZOut) fsZOut.addEventListener('click', function () { fsZoomStep(-1); });
             if (fsZIn) fsZIn.addEventListener('click', function () { fsZoomStep(1); });
 
-            // Maniglia: tieni premuto e trascina (touch e mouse); la posizione resta entro lo schermo e viene salvata sul dispositivo
-            var handle = $('calFsHandle');
-            if (handle) {
-                var drag = null;
-                handle.addEventListener('pointerdown', function (e) {
-                    var bar = barEl();
-                    if (!bar) return;
-                    var r = bar.getBoundingClientRect();
-                    drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
-                    try { handle.setPointerCapture(e.pointerId); } catch (err) {}
-                    handle.style.cursor = 'grabbing';
-                    e.preventDefault();
-                });
-                handle.addEventListener('pointermove', function (e) {
-                    if (!drag || e.pointerId !== drag.id) return;
-                    placeBar(e.clientX - drag.dx, e.clientY - drag.dy);
-                    e.preventDefault();
-                });
-                var endDrag = function (e) {
-                    if (!drag || e.pointerId !== drag.id) return;
-                    drag = null;
-                    handle.style.cursor = 'grab';
-                    var r = barEl().getBoundingClientRect();
-                    try { localStorage.setItem(POS_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (err) {}
-                };
-                handle.addEventListener('pointerup', endDrag);
-                handle.addEventListener('pointercancel', endDrag);
-                handle.addEventListener('dblclick', function () {
-                    try { localStorage.removeItem(POS_KEY); } catch (err) {}
-                    applyBarPos();
-                });
-            }
-            window.addEventListener('resize', function () { setTimeout(applyBarPos, 150); });
-            window.addEventListener('orientationchange', function () { setTimeout(applyBarPos, 300); });
+            // Barra fissa (non trascinabile): elimino l'eventuale posizione salvata dalla versione precedente
+            try { localStorage.removeItem('agenda_fs_bar_pos'); } catch (e) {}
             if (fsPrev) fsPrev.addEventListener('click', function () { if (typeof window.navigatePeriod === 'function') window.navigatePeriod(-1); setTimeout(updateFsBar, 60); });
             if (fsNext) fsNext.addEventListener('click', function () { if (typeof window.navigatePeriod === 'function') window.navigatePeriod(1); setTimeout(updateFsBar, 60); });
             if (fsToday) fsToday.addEventListener('click', function () { if (typeof window.goToToday === 'function') window.goToToday(); setTimeout(updateFsBar, 60); });
