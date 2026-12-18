@@ -339,9 +339,18 @@
 
             <!-- 4. VISTA MESE (mese con intestazione giorni sticky fissa in alto quando si scorre) -->
             <section id="monthViewSection" class="hidden flex-1 h-full bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
-                <!-- Barra comandi vista mese -->
-                <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-                    <span class="text-xs font-black text-slate-800">Calendario Mensile</span>
+                <!-- Barra comandi vista mese (con controlli zoom) -->
+                <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+                    <span class="hidden sm:inline text-xs font-black text-slate-800">Calendario Mensile</span>
+                    <div id="monthZoomControls" class="inline-flex items-center gap-1">
+                        <button type="button" id="btnMonthZoomOut" title="Zoom indietro (rimpicciolisci il mese)"
+                                class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-base font-black leading-none shadow-2xs active:scale-95 transition">&minus;</button>
+                        <span id="lblMonthZoom" class="min-w-[38px] text-center text-[11px] font-black text-slate-700">100%</span>
+                        <button type="button" id="btnMonthZoomIn" title="Zoom avanti (ingrandisci il mese)"
+                                class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-base font-black leading-none shadow-2xs active:scale-95 transition">+</button>
+                        <button type="button" id="btnMonthZoomReset" title="Ripristina la visualizzazione classica (100%)"
+                                class="h-7 px-2 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-black shadow-2xs active:scale-95 transition">&#8634; Ripristina</button>
+                    </div>
                     <button type="button" onclick="toggleMonthPastEvents()" id="btnToggleMonthPast"
                             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 shadow-2xs transition">
                         <i data-lucide="eye-off" class="w-3.5 h-3.5 text-slate-500"></i>
@@ -844,6 +853,36 @@
                         +50%
                     </button>
                 </div>
+            </div>
+
+            <!-- ZOOM PREDEFINITO VISTE SETTIMANA E MESE (salvato solo su questo dispositivo) -->
+            <div id="zoomDefaultsCard" class="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-xs font-black uppercase text-slate-400 tracking-wider flex items-center gap-1.5">
+                            <i data-lucide="zoom-out" class="w-4 h-4 text-indigo-600"></i>
+                            <span>Zoom predefinito Settimana e Mese</span>
+                        </h3>
+                        <p class="text-[10px] text-slate-500 font-medium mt-0.5">
+                            Scegli con quanto zoom si aprono le viste. Si salva subito e resta memorizzato solo su questo dispositivo. Nella vista Mese puoi anche zoomare a due dita.
+                        </p>
+                    </div>
+                    <span id="zoomDefaultsSavedMsg" class="hidden text-[10px] font-black px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 shrink-0">Salvato</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60">
+                        <span class="text-xs font-black text-emerald-950">Vista Settimana</span>
+                        <select id="selZoomDefaultWeek" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800"></select>
+                    </label>
+                    <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-purple-200 bg-purple-50/60">
+                        <span class="text-xs font-black text-purple-950">Vista Mese</span>
+                        <select id="selZoomDefaultMonth" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800"></select>
+                    </label>
+                </div>
+                <button type="button" id="btnZoomDefaultsReset"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-black shadow-2xs transition">
+                    &#8634; Ripristina entrambi a 100% (classico)
+                </button>
             </div>
 
             <!-- NOTIFICHE, PROMEMORIA & SUONERIA SCHERMO SPENTO -->
@@ -12989,6 +13028,187 @@ function ghOpenSetup() {
         window.addEventListener('DOMContentLoaded', hook);
         window.addEventListener('load', hook);
         window.buildCalendarImage05 = build;
+    })();
+    </script>
+
+    <!-- ============================================================ -->
+    <!-- MODULO ZOOM VISTE MESE / SETTIMANA (autonomo)                -->
+    <!-- Pinch a due dita + Ctrl+rotella + tasti +/-/Ripristino (Mese) -->
+    <!-- Zoom predefinito Settimana/Mese in Altro. Salvataggio SOLO    -->
+    <!-- locale (localStorage): non tocca dati, account, sincronizz.  -->
+    <!-- ============================================================ -->
+    <script>
+    (function () {
+        'use strict';
+        var KEY_MONTH = 'agenda_zoom_default_month';
+        var KEY_WEEK  = 'agenda_zoom_default_week';
+        var MIN = 0.4, MAX = 1.6;
+        var STEPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
+
+        var supportsZoom = false;
+        try { supportsZoom = !!(window.CSS && CSS.supports && CSS.supports('zoom', '1')); } catch (e) {}
+
+        function clamp(v) { return Math.min(MAX, Math.max(MIN, v)); }
+        function round2(v) { return Math.round(v * 100) / 100; }
+        function readDef(key) {
+            try {
+                var v = parseFloat(localStorage.getItem(key));
+                if (isFinite(v) && v >= MIN && v <= MAX) return v;
+            } catch (e) {}
+            return 1;
+        }
+        function writeDef(key, v) { try { localStorage.setItem(key, String(v)); } catch (e) {} }
+        function $(id) { return document.getElementById(id); }
+
+        var monthZoom = readDef(KEY_MONTH);   // zoom corrente vista Mese (parte dal predefinito)
+        var weekZoom  = readDef(KEY_WEEK);    // zoom vista Settimana (predefinito)
+
+        function monthWrap() { var g = $('monthDaysGrid'); return g ? g.parentElement : null; }
+        function monthScroller() { var w = monthWrap(); return w ? w.parentElement : null; }
+
+        function updateMonthUI() {
+            var lbl = $('lblMonthZoom');
+            if (lbl) lbl.textContent = Math.round(monthZoom * 100) + '%';
+            var rst = $('btnMonthZoomReset');
+            if (rst) {
+                var changed = Math.abs(monthZoom - 1) > 0.001;
+                rst.className = 'h-7 px-2 inline-flex items-center justify-center gap-1 rounded-lg border text-[11px] font-black shadow-2xs active:scale-95 transition ' +
+                    (changed ? 'border-amber-500 bg-amber-400 hover:bg-amber-500 text-slate-950' : 'border-slate-300 bg-white text-slate-700');
+            }
+        }
+        function applyMonth() {
+            var w = monthWrap();
+            if (w && supportsZoom) w.style.zoom = (Math.abs(monthZoom - 1) < 0.001) ? '' : String(monthZoom);
+            updateMonthUI();
+        }
+        function applyWeek() {
+            var g = $('weekTimelineGrid');
+            if (g && supportsZoom) g.style.zoom = (Math.abs(weekZoom - 1) < 0.001) ? '' : String(weekZoom);
+        }
+
+        // Cambia lo zoom del mese mantenendo fermo il punto tra le dita (cx, cy)
+        function setMonthZoom(z, cx, cy) {
+            z = round2(clamp(z));
+            if (z === monthZoom) return;
+            var sc = monthScroller();
+            if (sc && cx != null) {
+                var r = sc.getBoundingClientRect();
+                var px = sc.scrollLeft + (cx - r.left);
+                var py = sc.scrollTop + (cy - r.top);
+                var k = z / monthZoom;
+                monthZoom = z;
+                applyMonth();
+                sc.scrollLeft = px * k - (cx - r.left);
+                sc.scrollTop = py * k - (cy - r.top);
+            } else {
+                monthZoom = z;
+                applyMonth();
+            }
+        }
+
+        function stepZoom(dir) {
+            // porta lo zoom al gradino successivo/precedente della scala
+            var i, cur = monthZoom;
+            if (dir > 0) { for (i = 0; i < STEPS.length; i++) { if (STEPS[i] > cur + 0.001) return setMonthZoom(STEPS[i]); } return setMonthZoom(MAX); }
+            for (i = STEPS.length - 1; i >= 0; i--) { if (STEPS[i] < cur - 0.001) return setMonthZoom(STEPS[i]); }
+            setMonthZoom(MIN);
+        }
+
+        function flashSaved() {
+            var m = $('zoomDefaultsSavedMsg');
+            if (!m) return;
+            m.classList.remove('hidden');
+            clearTimeout(flashSaved._t);
+            flashSaved._t = setTimeout(function () { m.classList.add('hidden'); }, 1600);
+        }
+
+        function fillSelect(sel, current) {
+            if (!sel) return;
+            sel.innerHTML = '';
+            var list = STEPS.slice();
+            if (list.indexOf(current) === -1) { list.push(current); list.sort(function (a, b) { return a - b; }); }
+            list.forEach(function (v) {
+                var o = document.createElement('option');
+                o.value = String(v);
+                o.textContent = Math.round(v * 100) + '%' + (v === 1 ? ' (classico)' : '');
+                if (v === current) o.selected = true;
+                sel.appendChild(o);
+            });
+        }
+
+        function init() {
+            // Valori iniziali
+            applyMonth();
+            applyWeek();
+
+            // Tasti vista Mese
+            var bOut = $('btnMonthZoomOut'), bIn = $('btnMonthZoomIn'), bRst = $('btnMonthZoomReset');
+            if (bOut) bOut.addEventListener('click', function () { stepZoom(-1); });
+            if (bIn)  bIn.addEventListener('click', function () { stepZoom(1); });
+            if (bRst) bRst.addEventListener('click', function () { setMonthZoom(1); });
+
+            // Gesti sulla vista Mese: pinch a due dita e Ctrl+rotella (trackpad/mouse PC)
+            var sc = monthScroller();
+            if (sc) {
+                sc.style.touchAction = 'pan-x pan-y';
+                var pinch = null;
+                var dist = function (t) { var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); };
+                sc.addEventListener('touchstart', function (e) {
+                    if (e.touches.length === 2) pinch = { d: dist(e.touches), z: monthZoom };
+                }, { passive: true });
+                sc.addEventListener('touchmove', function (e) {
+                    if (pinch && e.touches.length === 2) {
+                        e.preventDefault();
+                        var d = dist(e.touches);
+                        if (!pinch.d) return;
+                        var cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                        var cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                        setMonthZoom(pinch.z * d / pinch.d, cx, cy);
+                    }
+                }, { passive: false });
+                var endPinch = function (e) { if (!e.touches || e.touches.length < 2) pinch = null; };
+                sc.addEventListener('touchend', endPinch, { passive: true });
+                sc.addEventListener('touchcancel', endPinch, { passive: true });
+                sc.addEventListener('wheel', function (e) {
+                    if (!e.ctrlKey) return;
+                    e.preventDefault();
+                    setMonthZoom(monthZoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.clientX, e.clientY);
+                }, { passive: false });
+            }
+
+            // Impostazioni: zoom predefinito Settimana / Mese
+            var selW = $('selZoomDefaultWeek'), selM = $('selZoomDefaultMonth');
+            fillSelect(selW, weekZoom);
+            fillSelect(selM, readDef(KEY_MONTH));
+            if (selW) selW.addEventListener('change', function () {
+                var v = round2(clamp(parseFloat(selW.value) || 1));
+                writeDef(KEY_WEEK, v); weekZoom = v; applyWeek(); flashSaved();
+            });
+            if (selM) selM.addEventListener('change', function () {
+                var v = round2(clamp(parseFloat(selM.value) || 1));
+                writeDef(KEY_MONTH, v); setMonthZoom(v); flashSaved();
+            });
+            var bAll = $('btnZoomDefaultsReset');
+            if (bAll) bAll.addEventListener('click', function () {
+                writeDef(KEY_WEEK, 1); writeDef(KEY_MONTH, 1);
+                weekZoom = 1; applyWeek(); setMonthZoom(1);
+                fillSelect(selW, 1); fillSelect(selM, 1);
+                flashSaved();
+            });
+
+            if (!supportsZoom) {
+                var card = $('zoomDefaultsCard');
+                if (card) {
+                    var p = document.createElement('p');
+                    p.className = 'text-[10px] font-bold text-rose-700';
+                    p.textContent = 'Questo browser non supporta lo zoom delle viste: aggiornalo per usarlo.';
+                    card.appendChild(p);
+                }
+            }
+        }
+
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+        else init();
     })();
     </script>
 </body>

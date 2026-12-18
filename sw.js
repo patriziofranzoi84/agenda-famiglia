@@ -1,6 +1,6 @@
 // Service worker: apertura anche senza rete + aggiornamenti automatici dell'app.
 // I DATI non passano di qui: li gestisce GitHub Sync con la sua cache locale.
-const CACHE = 'agenda-famiglia-rev32-v32';
+const CACHE = 'agenda-famiglia-rev32-v33';
 const SHELL = [
   './',
   './index.html',
