@@ -13086,7 +13086,7 @@ function ghOpenSetup() {
         body.cal-fs > header, body.cal-fs > footer, body.cal-fs .fs-hide { display: none !important; }
         body.cal-fs > main { padding: 0 !important; }
         #calFsBar { display: none; }
-        body.cal-fs #calFsBar { display: flex; }
+        body.cal-fs #calFsBar { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 16px); }
     </style>
     <div id="calFsBar" style="position:fixed; right:8px; bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); z-index:45;"
          class="items-center gap-1 px-1.5 py-1 rounded-2xl bg-slate-900/90 text-white shadow-2xl border border-slate-700">
@@ -13094,6 +13094,8 @@ function ghOpenSetup() {
         <button type="button" id="btnFsToday" title="Torna a oggi" class="h-8 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-[11px] font-black max-w-[120px] truncate active:scale-95 transition"><span id="lblFsPeriod">Oggi</span></button>
         <button type="button" id="btnFsNext" title="Avanti nel tempo" class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-black active:scale-95 transition">&#9654;</button>
         <button type="button" id="btnFsZoomReset" title="Ripristina zoom classico (100%)" style="display:none" class="h-8 px-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-[11px] font-black active:scale-95 transition">&#8634; 100%</button>
+        <button type="button" id="btnFsRotate" title="Ruota la vista di 90&deg; (0 &rarr; 90 &rarr; 180 &rarr; 270)" style="display:none" class="h-8 px-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black active:scale-95 transition">&#10227; <span id="lblFsRot">0&deg;</span></button>
+        <button type="button" id="btnFsRotReset" title="Ripristina: torna a 0&deg; e zoom 100%" style="display:none" class="h-8 px-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-[11px] font-black active:scale-95 transition">&#8634; Ripristina</button>
         <button type="button" id="btnFsExit" title="Esci dallo schermo intero (Esc)" class="h-8 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black active:scale-95 transition">&#10005; Esci</button>
     </div>
     <script>
@@ -13235,6 +13237,7 @@ function ghOpenSetup() {
 
         // ---------- SCHERMO INTERO (Giorno / Settimana / Mese) ----------
         var fsApi = false;
+        var rotAngle = 0; // rotazione manuale in schermo intero: 0 / 90 / 180 / 270 (solo CSS, nessun sensore)
         function isFs() { return document.body.classList.contains('cal-fs'); }
         function currentCalView() {
             var m = $('monthViewSection'), w = $('weekViewSection'), d = $('dayViewSection');
@@ -13252,7 +13255,83 @@ function ghOpenSetup() {
                 var z = v === 'month' ? monthZoom : (v === 'week' ? weekZoom : 1);
                 rb.style.display = (Math.abs(z - 1) > 0.001) ? '' : 'none';
             }
+            var rv = currentCalView(), canRot = isFs() && (rv === 'week' || rv === 'month');
+            var rr = $('btnFsRotate'), rrs = $('btnFsRotReset'), rl = $('lblFsRot');
+            if (rr) rr.style.display = canRot ? '' : 'none';
+            if (rl) rl.textContent = rotAngle + '\u00b0';
+            if (rrs) rrs.style.display = (canRot && rotAngle) ? '' : 'none';
         }
+
+        // ---------- ROTAZIONE MANUALE (Settimana / Mese, solo schermo intero) ----------
+        var ROT_PROPS = ['position', 'top', 'left', 'width', 'height', 'transform', 'transform-origin', 'z-index', 'background', 'border-radius', 'border', 'box-shadow'];
+        function rotSection(v) { return v === 'month' ? $('monthViewSection') : (v === 'week' ? $('weekViewSection') : null); }
+        function clearRot() {
+            ['monthViewSection', 'weekViewSection', 'dayViewSection'].forEach(function (id) {
+                var s = $(id);
+                if (!s) return;
+                ROT_PROPS.forEach(function (p) { s.style.removeProperty(p); });
+            });
+            document.body.classList.remove('cal-rot');
+        }
+        function applyRot() {
+            var s = rotSection(currentCalView());
+            clearRot();
+            if (!isFs() || !s) { rotAngle = 0; return; }
+            if (!rotAngle) return;
+            var W = window.innerWidth, H = window.innerHeight, st = s.style;
+            st.setProperty('position', 'fixed');
+            st.setProperty('top', '0');
+            st.setProperty('left', '0');
+            st.setProperty('z-index', '40');
+            st.setProperty('background', '#fff');
+            st.setProperty('border-radius', '0');
+            st.setProperty('border', '0');
+            st.setProperty('box-shadow', 'none');
+            st.setProperty('transform-origin', '0 0');
+            if (rotAngle === 180) {
+                st.setProperty('width', W + 'px');
+                st.setProperty('height', H + 'px');
+                st.setProperty('transform', 'rotate(180deg) translate(-100%, -100%)');
+            } else if (rotAngle === 90) {
+                st.setProperty('width', H + 'px');
+                st.setProperty('height', W + 'px');
+                st.setProperty('transform', 'rotate(90deg) translateY(-100%)');
+            } else {
+                st.setProperty('width', H + 'px');
+                st.setProperty('height', W + 'px');
+                st.setProperty('transform', 'rotate(-90deg) translateX(-100%)');
+            }
+            document.body.classList.add('cal-rot');
+        }
+        function setRot(a) { rotAngle = a; applyRot(); updateFsBar(); }
+        function rotNotice() {
+            var now = Date.now();
+            if (rotNotice._t && now - rotNotice._t < 2500) return;
+            rotNotice._t = now;
+            var n = $('fsRotNote');
+            if (!n) {
+                n = document.createElement('div');
+                n.id = 'fsRotNote';
+                n.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9998;max-width:calc(100vw - 24px);padding:6px 12px;border-radius:12px;background:rgba(15,23,42,.92);color:#fff;font:800 11px system-ui,sans-serif;text-align:center;pointer-events:none;';
+                document.body.appendChild(n);
+            }
+            n.textContent = 'Vista ruotata: sola consultazione. Premi Ripristina per modificare.';
+            n.style.display = 'block';
+            clearTimeout(rotNotice._h);
+            rotNotice._h = setTimeout(function () { n.style.display = 'none'; }, 2200);
+        }
+        // Con la vista ruotata clic/tocco non aprono ne creano ne spostano appuntamenti (sola consultazione); lo scorrimento resta libero
+        function guardRot(e) {
+            if (!rotAngle || !isFs()) return;
+            var s = rotSection(currentCalView());
+            if (!s || !s.contains(e.target)) return;
+            e.stopPropagation();
+            e.preventDefault();
+            rotNotice();
+        }
+        ['click', 'dblclick', 'contextmenu'].forEach(function (t) { document.addEventListener(t, guardRot, true); });
+        window.addEventListener('resize', function () { if (rotAngle) setTimeout(applyRot, 120); });
+        window.addEventListener('orientationchange', function () { if (rotAngle) setTimeout(applyRot, 250); });
         function enterFs() {
             if (currentCalView() === 'list') return;
             document.body.classList.add('cal-fs');
@@ -13267,6 +13346,8 @@ function ghOpenSetup() {
             updateFsBar();
         }
         function exitFs() {
+            rotAngle = 0;
+            clearRot();
             document.body.classList.remove('cal-fs');
             var was = fsApi;
             fsApi = false;
@@ -13351,7 +13432,7 @@ function ghOpenSetup() {
                 var origSwitchView = window.switchView;
                 window.switchView = function () {
                     var r = origSwitchView.apply(this, arguments);
-                    try { applyMonth(); applyWeek(); updateFsBar(); } catch (e) {}
+                    try { applyMonth(); applyWeek(); applyRot(); updateFsBar(); } catch (e) {}
                     return r;
                 };
             }
@@ -13361,6 +13442,13 @@ function ghOpenSetup() {
             for (var i = 0; i < enters.length; i++) enters[i].addEventListener('click', enterFs);
             var fsExit = $('btnFsExit'), fsPrev = $('btnFsPrev'), fsNext = $('btnFsNext'), fsToday = $('btnFsToday'), fsRst = $('btnFsZoomReset');
             if (fsExit) fsExit.addEventListener('click', exitFs);
+            var fsRot = $('btnFsRotate'), fsRotRst = $('btnFsRotReset');
+            if (fsRot) fsRot.addEventListener('click', function () { setRot((rotAngle + 90) % 360); });
+            if (fsRotRst) fsRotRst.addEventListener('click', function () {
+                var v = currentCalView();
+                if (v === 'month') setMonthZoom(1); else if (v === 'week') setWeekZoom(1);
+                setRot(0);
+            });
             if (fsPrev) fsPrev.addEventListener('click', function () { if (typeof window.navigatePeriod === 'function') window.navigatePeriod(-1); setTimeout(updateFsBar, 60); });
             if (fsNext) fsNext.addEventListener('click', function () { if (typeof window.navigatePeriod === 'function') window.navigatePeriod(1); setTimeout(updateFsBar, 60); });
             if (fsToday) fsToday.addEventListener('click', function () { if (typeof window.goToToday === 'function') window.goToToday(); setTimeout(updateFsBar, 60); });
@@ -13371,7 +13459,7 @@ function ghOpenSetup() {
             });
             document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isFs()) exitFs(); });
             document.addEventListener('fullscreenchange', function () {
-                if (!document.fullscreenElement && fsApi && isFs()) { fsApi = false; document.body.classList.remove('cal-fs'); }
+                if (!document.fullscreenElement && fsApi && isFs()) { fsApi = false; rotAngle = 0; clearRot(); document.body.classList.remove('cal-fs'); }
             });
             var ttl = $('currentPeriodTitle');
             if (ttl && window.MutationObserver) new MutationObserver(updateFsBar).observe(ttl, { childList: true, characterData: true, subtree: true });
