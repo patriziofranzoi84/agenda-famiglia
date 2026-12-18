@@ -13097,7 +13097,7 @@ function ghOpenSetup() {
             <button type="button" id="btnFsPrev" title="Periodo precedente" class="w-8 h-7 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-black active:scale-95 transition">&#9664;</button>
             <button type="button" id="btnFsToday" title="Torna a oggi" class="flex-1 min-w-[64px] max-w-[110px] h-7 px-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-[11px] font-black truncate active:scale-95 transition"><span id="lblFsPeriod">Oggi</span></button>
             <button type="button" id="btnFsNext" title="Periodo successivo" class="w-8 h-7 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-black active:scale-95 transition">&#9654;</button>
-            <button type="button" id="btnFsExit" title="Esci dallo schermo intero (Esc)" class="h-7 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black active:scale-95 transition">&#10005;</button>
+            <button type="button" id="btnFsExit" aria-label="Esci dallo schermo intero" class="h-7 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black active:scale-95 transition">&#10005;</button>
         </div>
         <!-- Riga sotto: + / - / 0 / Rotazione (solo Settimana e Mese) -->
         <div id="fsToolsRow" class="flex items-center gap-1">
@@ -13314,6 +13314,7 @@ function ghOpenSetup() {
         }
         function setRot(a) { rotAngle = a; applyRot(); updateFsBar(); }
         function rotNotice() {
+            return; // nessun avviso/banner in schermo intero (richiesta utente)
             var now = Date.now();
             if (rotNotice._t && now - rotNotice._t < 2500) return;
             rotNotice._t = now;
