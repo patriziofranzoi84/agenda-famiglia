@@ -13347,7 +13347,7 @@ function ghOpenSetup() {
             document.body.classList.add('cal-fs');
             try {
                 var el = document.documentElement;
-                if (el.requestFullscreen) {
+                if (window.USE_NATIVE_FULLSCREEN && el.requestFullscreen) {
                     fsApi = true;
                     var p = el.requestFullscreen();
                     if (p && p.catch) p.catch(function () { fsApi = false; });
