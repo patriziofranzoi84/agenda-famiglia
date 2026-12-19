@@ -3935,7 +3935,7 @@ function ghOpenSetup() {
                         <div class="flex items-center justify-between gap-1.5 p-1.5 rounded-xl border transition ${sel ? 'bg-indigo-50/80 border-indigo-200' : 'bg-slate-50 border-slate-200 opacity-60'}">
                             <label class="flex items-center gap-2 cursor-pointer select-none flex-1 min-w-0" onclick="event.stopPropagation()">
                                 <input type="checkbox" onchange="toggleUserFilter('${u.id}')" ${sel ? 'checked' : ''} class="w-4 h-4 rounded text-indigo-600 focus:ring-0 cursor-pointer">
-                                <span class="w-3 h-3 rounded-full shrink-0 shadow-2xs" style="background-color:${u.hex}"></span>
+                                ${userCircleHtml(u.id, 16) || `<span class="w-3 h-3 rounded-full shrink-0 shadow-2xs" style="background-color:${u.hex}"></span>`}
                                 <div class="truncate">
                                     <span class="text-xs font-bold text-slate-800">${escapeHtml(u.name)}</span>
                                 </div>
@@ -4032,7 +4032,23 @@ function ghOpenSetup() {
             if (cCount) cCount.textContent = state.selectedCategories.length;
         }
         // ISTRUZIONI 13 - Iniziali dei componenti (al posto dei pallini) e supporto ADS
-        const USER_INITIALS = { u1: 'P', u2: 'M', u3: 'A', u4: 'T', u5: 'E', u6: 'C' }; // P=Patrizio M=Manuela A=Asia T=Mattia E=Emma C=Clara
+        const USER_INITIALS = { u1: 'P', u2: 'M', u3: 'A', u4: 'M', u5: 'E', u6: 'C' }; // P=Patrizio M=Manuela A=Asia M=Mattia (blu) E=Emma C=Clara
+        // ISTRUZIONI 15: cerchietti colorati con lettera (stessi nell'elenco "Chi" e sugli appuntamenti). Mappa separata: non tocca il colore salvato negli utenti (hex)
+        var USER_CIRCLE = {
+            u1: { name: 'Patrizio', bg: '#16a34a', fg: '#ffffff' }, // verde
+            u2: { name: 'Manuela',  bg: '#dc2626', fg: '#ffffff' }, // rosso
+            u3: { name: 'Asia',     bg: '#9333ea', fg: '#ffffff' }, // viola
+            u4: { name: 'Mattia',   bg: '#2563eb', fg: '#ffffff' }, // blu (la M di Mattia si distingue da Manuela dal colore)
+            u5: { name: 'Emma',     bg: '#facc15', fg: '#1c1917' }, // giallo, testo scuro
+            u6: { name: 'Clara',    bg: '#ec4899', fg: '#ffffff' }  // rosa
+        };
+        function userCircleHtml(uid, px) {
+            var c = USER_CIRCLE && USER_CIRCLE[uid];
+            var letter = USER_INITIALS && USER_INITIALS[uid];
+            if (!c || !letter) return '';
+            var s = px || 14;
+            return '<span class="inline-flex items-center justify-center rounded-full shrink-0 font-black leading-none select-none" style="width:' + s + 'px;height:' + s + 'px;font-size:' + Math.round(s * 0.64) + 'px;background:' + c.bg + ';color:' + c.fg + ';" title="' + c.name + '" aria-label="' + c.name + '">' + letter + '</span>';
+        }
         function isAdsEvent(ev) {
             return !!ev && normalizeCategory(ev.category) === 'famiglia' && String(ev.subcategory || '').trim().toUpperCase() === 'ADS';
         }
@@ -4042,26 +4058,30 @@ function ghOpenSetup() {
             return isAdsEvent(ev) ? '<span class="px-1 py-0.2 rounded text-[9px] font-black bg-amber-400 text-amber-950 shadow-2xs">ADS</span>' : '';
         }
         // Sigle: prima l'autore che ha creato l'evento, poi gli altri componenti assegnati; ADS in coda per Famiglia > ADS
-        function getEventInitialsList(ev, userIds) {
+        function getEventInitialsItems(ev, userIds) {
             const ids = [];
             const add = uid => { if (uid && USER_INITIALS[uid] && !ids.includes(uid)) ids.push(uid); };
             if (ev && ev.createdBy) add(ev.createdBy);
             (userIds || []).forEach(add);
             if (ev && Array.isArray(ev.subActivities)) ev.subActivities.forEach(s => add(s && s.userId));
-            const list = ids.map(uid => USER_INITIALS[uid]);
-            if (isAdsEvent(ev)) list.push('ADS');
-            return list;
+            const items = ids.map(uid => ({ uid: uid, letter: USER_INITIALS[uid] }));
+            if (isAdsEvent(ev)) items.push({ ads: true, letter: 'ADS' });
+            return items;
         }
+        function getEventInitialsList(ev, userIds) { return getEventInitialsItems(ev, userIds).map(i => i.letter); }
         // Blocco a destra: colonne da max 3 righe (se servono piu righe si passa alla doppia colonna), separate da "-"
         function getEventInitialsHtml(ev, userIds) {
-            const list = getEventInitialsList(ev, userIds);
+            const list = getEventInitialsItems(ev, userIds);
             if (!list.length) return '';
             const cols = [];
             for (let i = 0; i < list.length; i += 3) cols.push(list.slice(i, i + 3));
-            let n = 0;
-            const colsHtml = cols.map(col => `<div class="flex flex-col items-end">${col.map(l => {
-                n++;
-                return `<span class="text-[11px] font-black leading-[12px] whitespace-nowrap">${l}${n < list.length ? ' -' : ''}</span>`;
+            // cerchietti allineati in colonna (max 3 righe, poi seconda colonna); il "-" compare solo se nella stessa riga, subito a destra, c'e' un altro elemento
+            const colsHtml = cols.map((col, ci) => `<div class="flex flex-col items-start gap-[1px]">${col.map((it, ri) => {
+                const hasRight = !!(cols[ci + 1] && cols[ci + 1][ri]);
+                const mark = it.ads
+                    ? '<span class="px-1 rounded text-[9px] font-black leading-[14px] bg-amber-400 text-amber-950 shadow-2xs">ADS</span>'
+                    : userCircleHtml(it.uid, 14);
+                return `<div class="flex items-center gap-[2px] h-[14px] whitespace-nowrap">${mark}${hasRight ? '<span class="text-[10px] font-black leading-none text-slate-500">-</span>' : ''}</div>`;
             }).join('')}</div>`).join('');
             return `<div class="cal-ini flex items-start justify-end gap-1 text-right">${colsHtml}</div>`;
         }
@@ -13340,7 +13360,14 @@ function ghOpenSetup() {
             if (rb) rb.style.boxShadow = (Math.abs(z - 1) > 0.001) ? '0 0 0 2px #fbbf24' : '';
             var rr = $('btnFsRotate'), rl = $('lblFsRot');
             var ab = $('btnFsAdd');
-            if (ab) ab.style.display = fsLocked ? 'none' : '';
+            if (ab) {
+                if (ab.dataset.bg === undefined) ab.dataset.bg = ab.style.background || '';
+                ab.disabled = fsLocked;
+                ab.style.display = '';
+                ab.style.background = fsLocked ? '#94a3b8' : ab.dataset.bg;
+                ab.style.opacity = fsLocked ? '.6' : '';
+                ab.style.cursor = fsLocked ? 'not-allowed' : '';
+            }
             var lk = $('btnFsLock');
             if (lk) {
                 lk.textContent = fsLocked ? '🔒' : '🔓';
@@ -13560,7 +13587,7 @@ function ghOpenSetup() {
             };
             var fsAdd = $('btnFsAdd');
             if (fsAdd) fsAdd.addEventListener('click', function () {
-                if (typeof window.openEventModal !== 'function') return;
+                if (fsLocked || typeof window.openEventModal !== 'function') return;
                 window.openEventModal(null, fsAddDate(), null);
             });
             var fsLock = $('btnFsLock');
@@ -13641,7 +13668,7 @@ function ghOpenSetup() {
     (function () {
         var bar = document.getElementById('calFsBar');
         if (!bar) return;
-        var KEY = 'agenda_fs_bar_pos_v2', HOLD_MS = 450, MOVE_PX = 8;
+        var KEY = 'agenda_fs_bar_pos_v2', KEY_ROT = 'agenda_fs_bar_pos_rot_v1', HOLD_MS = 450, MOVE_PX = 8;
         var dragging = false, timer = null, startX = 0, startY = 0, offX = 0, offY = 0, swallow = false;
 
         function clampPos(x, y) {
@@ -13653,6 +13680,19 @@ function ghOpenSetup() {
             bar.style.left = p.x + 'px'; bar.style.top = p.y + 'px';
             bar.style.right = 'auto'; bar.style.bottom = 'auto';
             return p;
+        }
+        function isRot() { return document.body.classList.contains('cal-rot'); }
+        // Schermo orizzontale (barra ruotata di 90°): x,y = angolo in alto a sinistra del rettangolo visibile della barra
+        function placeRot(x, y) {
+            var w = bar.offsetWidth, h = bar.offsetHeight; // dimensioni a barra non ruotata; a schermo occupa h x w
+            var px = Math.min(Math.max(4, x), Math.max(4, window.innerWidth - h - 4));
+            var py = Math.min(Math.max(4, y), Math.max(4, window.innerHeight - w - 4));
+            bar.style.transformOrigin = '0 0';
+            bar.style.transform = 'rotate(90deg)';
+            bar.style.left = (px + h) + 'px';
+            bar.style.top = py + 'px';
+            bar.style.right = 'auto'; bar.style.bottom = 'auto';
+            return { x: px, y: py };
         }
         function restore() {
             try {
@@ -13667,12 +13707,10 @@ function ghOpenSetup() {
         function sync() {
             var rotated = document.body.classList.contains('cal-rot');
             if (rotated) {
-                var w = bar.offsetWidth, h = bar.offsetHeight;
-                bar.style.transformOrigin = '0 0';
-                bar.style.transform = 'rotate(90deg)';
-                bar.style.left = (h + 8) + 'px';
-                bar.style.top = Math.max(8, window.innerHeight - w - 8) + 'px';
-                bar.style.right = 'auto'; bar.style.bottom = 'auto';
+                var w = bar.offsetWidth, sr = null;
+                try { sr = JSON.parse(localStorage.getItem(KEY_ROT) || 'null'); } catch (e) {}
+                if (sr && typeof sr.x === 'number' && typeof sr.y === 'number') placeRot(sr.x, sr.y);
+                else placeRot(8, window.innerHeight - w - 8);
             } else {
                 bar.style.transform = ''; bar.style.transformOrigin = '';
                 bar.style.left = 'auto'; bar.style.top = 'auto';
@@ -13696,18 +13734,17 @@ function ghOpenSetup() {
             startX = e.clientX; startY = e.clientY;
             clearTimeout(timer);
             timer = setTimeout(function () {
-                if (document.body.classList.contains('cal-rot')) return; // ruotata: barra fissa
                 var r = bar.getBoundingClientRect();
                 offX = startX - r.left; offY = startY - r.top;
                 dragging = true; swallow = true;
                 bar.classList.add('fs-drag');
                 try { bar.setPointerCapture(e.pointerId); } catch (err) {}
-                place(r.left, r.top);
+                if (isRot()) placeRot(r.left, r.top); else place(r.left, r.top);
                 if (navigator.vibrate) navigator.vibrate(20);
             }, HOLD_MS);
         });
         bar.addEventListener('pointermove', function (e) {
-            if (dragging) { place(e.clientX - offX, e.clientY - offY); return; }
+            if (dragging) { if (isRot()) placeRot(e.clientX - offX, e.clientY - offY); else place(e.clientX - offX, e.clientY - offY); return; }
             if (timer && (Math.abs(e.clientX - startX) > MOVE_PX || Math.abs(e.clientY - startY) > MOVE_PX)) { clearTimeout(timer); timer = null; }
         });
         function end() {
@@ -13716,7 +13753,7 @@ function ghOpenSetup() {
             dragging = false;
             bar.classList.remove('fs-drag');
             var r = bar.getBoundingClientRect();
-            try { localStorage.setItem(KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (e) {}
+            try { localStorage.setItem(isRot() ? KEY_ROT : KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (e) {}
         }
         bar.addEventListener('pointerup', end);
         bar.addEventListener('pointercancel', end);
