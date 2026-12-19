@@ -57,6 +57,8 @@
         /* ISTRUZIONI 13: chip del Mese con iniziali dei componenti a destra (max 3 righe, poi doppia colonna) */
         .cal-chip-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; row-gap: 2px; align-items: center; }
         .cal-chip-grid > .cal-ini { grid-column: 2; grid-row: 1 / span 2; }
+        /* Menu filtro Chi: sempre mostrato per intero, senza scorrimento interno */
+        #usersDropdownMenu, #usersCheckboxList { max-height: none !important; overflow: visible !important; }
     </style>
 </head>
 <body class="h-full flex flex-col font-sans text-slate-800 antialiased select-none overflow-hidden bg-slate-100 relative">
@@ -13176,6 +13178,7 @@ function ghOpenSetup() {
             <button type="button" id="btnFsZoomOut" title="Riduci" class="fs-tool" style="background:#ea580c">&minus;</button>
             <button type="button" id="btnFsZoomReset" title="Zoom al 100%" class="fs-tool" style="background:#e2e8f0;color:#0f172a">0</button>
             <button type="button" id="btnFsRotate" title="Rotazione 90&deg;: tocca per attivare/disattivare" class="fs-tool" style="background:#6d28d9">&#10227;<span id="lblFsRot" style="font-size:10px"></span></button>
+            <button type="button" id="btnFsLock" title="Lucchetto" class="fs-tool" style="background:#dc2626">🔒</button>
         </div>
     </div>
     <script>
@@ -13317,6 +13320,7 @@ function ghOpenSetup() {
 
         // ---------- SCHERMO INTERO (Giorno / Settimana / Mese) ----------
         var fsApi = false;
+        var fsLocked = false; // lucchetto: attivo = sola consultazione (nessun tocco su appuntamenti/slot); automatico con rotazione, ma modificabile a mano
         var rotAngle = 0; // rotazione manuale in schermo intero: 0 / 90 / 180 / 270 (solo CSS, nessun sensore)
         function isFs() { return document.body.classList.contains('cal-fs'); }
         function currentCalView() {
@@ -13336,7 +13340,13 @@ function ghOpenSetup() {
             if (rb) rb.style.boxShadow = (Math.abs(z - 1) > 0.001) ? '0 0 0 2px #fbbf24' : '';
             var rr = $('btnFsRotate'), rl = $('lblFsRot');
             var ab = $('btnFsAdd');
-            if (ab) ab.style.display = rotAngle ? 'none' : ''; // con vista ruotata (sola consultazione) il + non serve
+            if (ab) ab.style.display = fsLocked ? 'none' : '';
+            var lk = $('btnFsLock');
+            if (lk) {
+                lk.textContent = fsLocked ? '🔒' : '🔓';
+                lk.style.background = fsLocked ? '#dc2626' : '#16a34a';
+                lk.title = fsLocked ? 'Bloccato (sola consultazione): tocca per sbloccare' : 'Sbloccato (puoi modificare): tocca per bloccare';
+            }
             if (rr) {
                 rr.style.background = rotAngle ? '#d946ef' : '#6d28d9';
                 rr.style.boxShadow = rotAngle ? '0 0 0 2px #fff' : '';
@@ -13385,7 +13395,7 @@ function ghOpenSetup() {
             }
             document.body.classList.add('cal-rot');
         }
-        function setRot(a) { rotAngle = a; applyRot(); updateFsBar(); }
+        function setRot(a) { rotAngle = a; fsLocked = (a !== 0); applyRot(); updateFsBar(); } // ruotata = bloccato, verticale = sbloccato (poi libero col lucchetto)
         function rotNotice() {
             return; // nessun avviso/banner in schermo intero (richiesta utente)
             var now = Date.now();
@@ -13405,7 +13415,7 @@ function ghOpenSetup() {
         }
         // Con la vista ruotata clic/tocco non aprono ne creano ne spostano appuntamenti (sola consultazione); lo scorrimento resta libero
         function guardRot(e) {
-            if (!rotAngle || !isFs()) return;
+            if (!fsLocked || !isFs()) return;
             var s = rotSection(currentCalView());
             if (!s || !s.contains(e.target)) return;
             e.stopPropagation();
@@ -13430,6 +13440,7 @@ function ghOpenSetup() {
             setRot(90); // default: orizzontale (0° raggiungibile col tasto Rotazione)
         }
         function exitFs() {
+            fsLocked = false;
             rotAngle = 0;
             clearRot();
             document.body.classList.remove('cal-fs');
@@ -13543,14 +13554,16 @@ function ghOpenSetup() {
             }
             // Mese: tocco su giorno vuoto = nuovo appuntamento (solo schermo intero non ruotato); altrimenti scheda del giorno come prima
             window.monthCellClick = function (ds) {
-                if (isFs() && !rotAngle && typeof window.openEventModal === 'function') window.openEventModal(null, ds, null);
+                if (isFs() && typeof window.openEventModal === 'function') window.openEventModal(null, ds, null);
                 else if (typeof window.openDayTimelineModal === 'function') window.openDayTimelineModal(ds);
             };
             var fsAdd = $('btnFsAdd');
             if (fsAdd) fsAdd.addEventListener('click', function () {
-                if (rotAngle || typeof window.openEventModal !== 'function') return; // vista ruotata = sola consultazione
+                if (typeof window.openEventModal !== 'function') return;
                 window.openEventModal(null, fsAddDate(), null);
             });
+            var fsLock = $('btnFsLock');
+            if (fsLock) fsLock.addEventListener('click', function () { fsLocked = !fsLocked; updateFsBar(); });
             var fsRot = $('btnFsRotate');
             if (fsRot) fsRot.addEventListener('click', function () { setRot(rotAngle ? 0 : 90); }); // toggle: solo 0° <-> 90°
             var fsZOut = $('btnFsZoomOut'), fsZIn = $('btnFsZoomIn');
