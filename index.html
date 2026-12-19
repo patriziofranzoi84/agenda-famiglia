@@ -16,7 +16,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>Agenda Familiare Condivisa rev.25</title>
+    <title>Agenda Familiare Condivisa rev.26</title>
     <script>
         // Applicazione immediata grandezza caratteri salvata per questo dispositivo
         (function() {
@@ -757,7 +757,7 @@
                         <i data-lucide="user" class="w-5 h-5 text-indigo-400"></i>
                         <h2 class="text-sm sm:text-base font-black">Account e Profilo Famiglia</h2>
                     </div>
-                    <span class="text-[10px] font-bold text-indigo-400 font-black">rev.25</span>
+                    <span class="text-[10px] font-bold text-indigo-400 font-black">rev.26</span>
                 </div>
                 <div class="p-4 space-y-3">
                     <div class="flex items-center justify-between gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
@@ -999,7 +999,7 @@
                     <button type="button" onclick="downloadRev25File()"
                             class="flex flex-col items-center justify-center p-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-center transition shadow-2xs">
                         <i data-lucide="download" class="w-5 h-5 mb-1"></i>
-                        <span class="text-xs font-black">Scarica rev.25</span>
+                        <span class="text-xs font-black">Scarica rev.26</span>
                         <span class="text-[9.5px] opacity-80">File HTML completo</span>
                     </button>
 
@@ -1115,12 +1115,12 @@
                 <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
                     <div>
                         <div class="text-xs font-black text-slate-800">Scaricamento File HTML Completo</div>
-                        <div class="text-[10px] text-slate-500 font-medium">Backup e download della versione rev.25</div>
+                        <div class="text-[10px] text-slate-500 font-medium">Backup e download della versione rev.26</div>
                     </div>
                     <button type="button" onclick="downloadRev25File()"
                             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-2xs transition">
                         <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                        <span>Scarica rev.25</span>
+                        <span>Scarica rev.26</span>
                     </button>
                 </div>
             </div>
@@ -1128,8 +1128,8 @@
 
             <!-- FOOTER INFO VERSIONE E DATA AGGIORNAMENTO -->
             <div class="pt-2 pb-6 text-center space-y-0.5">
-                <p class="text-[11px] font-black text-slate-500">Agenda Familiare Condivisa • rev. 25</p>
-                <p class="text-[10px] font-bold text-slate-400" id="altroFooterLastUpdate">Ultimo aggiornamento rilasciato: 22/10/2026 alle 17:15</p>
+                <p class="text-[11px] font-black text-slate-500">Agenda Familiare Condivisa • rev. 26</p>
+                <p class="text-[10px] font-bold text-slate-400" id="altroFooterLastUpdate">Ultimo aggiornamento rilasciato: 19/12/2026 alle 20:58</p>
             </div>
         </div>
 
@@ -2884,10 +2884,10 @@ function ghOpenSetup() {
         const { doc, setDoc, deleteDoc, onSnapshot, collection, isTombstone, ghConfigured, ghStart, ghHasToken, ghOpenSetup, ghApplyDot } = GH;
 
 
-        const APP_VERSION = window.APP_VERSION = 'rev.25';
+        const APP_VERSION = window.APP_VERSION = 'rev.26';
         const APP_BUILD_INFO = window.APP_BUILD_INFO = {
-            rev: 'rev. 25',
-            dateTime: '22/10/2026 alle 17:15'
+            rev: 'rev. 26',
+            dateTime: '19/12/2026 alle 20:58'
         };
 
         // 1. I 6 PROFILI DELLA FAMIGLIA (CON AUTENTICAZIONE PASSWORD O DATA DI NASCITA)
@@ -10236,12 +10236,12 @@ function ghOpenSetup() {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'agenda_famiglia_rev.25.html';
+            a.download = 'agenda_famiglia_rev.26.html';
             document.body.appendChild(a);
             a.click();
             a.remove();
             URL.revokeObjectURL(url);
-            showToast("File agenda_famiglia_rev.25.html scaricato con successo!");
+            showToast("File agenda_famiglia_rev.26.html scaricato con successo!");
         };
         window.downloadRev24File = window.downloadRev25File;
         window.downloadRev23File = window.downloadRev25File;
@@ -12167,7 +12167,7 @@ function ghOpenSetup() {
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js').then(reg => {
-                    console.log('SW rev.25 registrato con successo.');
+                    console.log('SW rev.26 registrato con successo.');
                     reg.update();
                     reg.addEventListener('updatefound', () => {
                         const newWorker = reg.installing;
