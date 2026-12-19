@@ -13395,7 +13395,7 @@ function ghOpenSetup() {
             }
             document.body.classList.add('cal-rot');
         }
-        function setRot(a) { rotAngle = a; fsLocked = (a !== 0); applyRot(); updateFsBar(); } // ruotata = bloccato, verticale = sbloccato (poi libero col lucchetto)
+        function setRot(a) { rotAngle = a; applyRot(); fsLocked = (rotAngle !== 0); updateFsBar(); } // ruotata = bloccato, verticale = sbloccato (poi libero col lucchetto)
         function rotNotice() {
             return; // nessun avviso/banner in schermo intero (richiesta utente)
             var now = Date.now();
@@ -13416,7 +13416,8 @@ function ghOpenSetup() {
         // Con la vista ruotata clic/tocco non aprono ne creano ne spostano appuntamenti (sola consultazione); lo scorrimento resta libero
         function guardRot(e) {
             if (!fsLocked || !isFs()) return;
-            var s = rotSection(currentCalView());
+            var cv = currentCalView();
+            var s = rotSection(cv) || (cv === 'day' ? $('dayViewSection') : null);
             if (!s || !s.contains(e.target)) return;
             e.stopPropagation();
             e.preventDefault();
@@ -13588,7 +13589,7 @@ function ghOpenSetup() {
             });
             document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isFs()) exitFs(); });
             document.addEventListener('fullscreenchange', function () {
-                if (!document.fullscreenElement && fsApi && isFs()) { fsApi = false; rotAngle = 0; clearRot(); document.body.classList.remove('cal-fs'); }
+                if (!document.fullscreenElement && fsApi && isFs()) { fsApi = false; fsLocked = false; rotAngle = 0; clearRot(); document.body.classList.remove('cal-fs'); }
             });
             var ttl = $('currentPeriodTitle');
             if (ttl && window.MutationObserver) new MutationObserver(updateFsBar).observe(ttl, { childList: true, characterData: true, subtree: true });
