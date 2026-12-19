@@ -2181,7 +2181,7 @@
                 </div>
 
                 <!-- FOOTER AZIONI EVENTO -->
-                <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                <div id="eventFooter" class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
                     <button type="button" id="btnDeleteEvent" onclick="handleDeleteCurrentEvent()" class="hidden px-3 py-1.5 rounded-xl text-rose-600 font-black hover:bg-rose-50 transition">
                         Elimina
                     </button>
@@ -13762,6 +13762,83 @@ function ghOpenSetup() {
         bar.addEventListener('click', function (e) {
             if (swallow) { e.stopPropagation(); e.preventDefault(); swallow = false; }
         }, true);
+    })();
+    </script>
+    <!-- ISTRUZIONI 17: modale appuntamento in orizzontale (90°) quando la vista a schermo intero e' ruotata + layout compatto con tastiera aperta -->
+    <style>
+        /* Pulsanti Salva/Annulla/Elimina sempre visibili: barra azioni fissa in fondo all'area che scorre */
+        #eventFooter { position: sticky; bottom: 0; z-index: 6; background: #fff; margin-bottom: -16px !important; padding-bottom: 12px; }
+        /* Modalita compatta (orizzontale in schermo intero oppure tastiera aperta): scheda a tutta area, scroll interno */
+        #eventModal.ev-fit { align-items: stretch !important; justify-content: stretch !important; padding: 0 !important; }
+        #eventModal.ev-fit > div { max-width: none !important; width: 100% !important; height: 100% !important; max-height: 100% !important; border-radius: 0 !important; animation: none !important; }
+        #eventModal.ev-fit > div > div:first-child { padding-top: 6px !important; padding-bottom: 6px !important; }
+        #eventModal.ev-fit #eventForm { padding: 8px 12px !important; }
+        #eventModal.ev-fit #eventForm > *:not(#eventFooter) { margin-block-start: 0 !important; margin-block-end: 8px !important; }
+        #eventModal.ev-fit #eventFooter { margin-bottom: -8px !important; padding-bottom: 8px; }
+    </style>
+    <script>
+    (function () {
+        var m = document.getElementById('eventModal');
+        if (!m) return;
+        var vv = window.visualViewport, wasOpen = false, raf = 0;
+        var PROPS = ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'transform', 'transform-origin'];
+        function isOpen() { return !m.classList.contains('hidden'); }
+        function clearFit() {
+            m.classList.remove('ev-fit', 'ev-rot');
+            PROPS.forEach(function (p) { m.style.removeProperty(p); });
+        }
+        function fit() {
+            raf = 0;
+            if (!isOpen()) { clearFit(); return; }
+            // 90° coerente con la vista a schermo intero ruotata (stesso criterio di applyRot, nessun sensore di rotazione)
+            var rot = document.body.classList.contains('cal-fs') && document.body.classList.contains('cal-rot');
+            var W = vv ? vv.width : window.innerWidth, H = vv ? vv.height : window.innerHeight;
+            var T = vv ? vv.offsetTop : 0, L = vv ? vv.offsetLeft : 0;
+            var kb = (window.innerHeight - H) > 80; // tastiera aperta: l'area visibile e' piu bassa
+            var s = m.style;
+            if (rot) {
+                m.classList.add('ev-fit', 'ev-rot');
+                s.setProperty('position', 'fixed');
+                s.setProperty('top', T + 'px');
+                s.setProperty('left', L + 'px');
+                s.setProperty('right', 'auto');
+                s.setProperty('bottom', 'auto');
+                s.setProperty('width', H + 'px');
+                s.setProperty('height', W + 'px');
+                s.setProperty('transform-origin', '0 0');
+                s.setProperty('transform', 'rotate(90deg) translateY(-100%)');
+            } else if (kb) {
+                m.classList.add('ev-fit');
+                m.classList.remove('ev-rot');
+                PROPS.forEach(function (p) { s.removeProperty(p); });
+                s.setProperty('top', T + 'px');
+                s.setProperty('height', H + 'px');
+                s.setProperty('bottom', 'auto');
+            } else {
+                clearFit();
+            }
+        }
+        function schedule() { if (!raf) raf = requestAnimationFrame(fit); }
+        new MutationObserver(function () {
+            var o = isOpen();
+            if (o === wasOpen) return;
+            wasOpen = o;
+            schedule();
+            if (o) setTimeout(schedule, 150);
+        }).observe(m, { attributes: true, attributeFilter: ['class'] });
+        new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        if (vv) { vv.addEventListener('resize', schedule); vv.addEventListener('scroll', schedule); }
+        window.addEventListener('resize', schedule);
+        window.addEventListener('orientationchange', function () { setTimeout(schedule, 250); });
+        // campo toccato: lo porto al centro dell'area visibile, anche con la tastiera che si apre
+        m.addEventListener('focusin', function (e) {
+            var t = e.target;
+            if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+            setTimeout(function () {
+                schedule();
+                try { t.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (err) {}
+            }, 320);
+        });
     })();
     </script>
 </body>
