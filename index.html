@@ -53,6 +53,10 @@
             display: grid;
             grid-template-columns: repeat(7, minmax(0, 1fr));
         }
+
+        /* ISTRUZIONI 13: chip del Mese con iniziali dei componenti a destra (max 3 righe, poi doppia colonna) */
+        .cal-chip-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; row-gap: 2px; align-items: center; }
+        .cal-chip-grid > .cal-ini { grid-column: 2; grid-row: 1 / span 2; }
     </style>
 </head>
 <body class="h-full flex flex-col font-sans text-slate-800 antialiased select-none overflow-hidden bg-slate-100 relative">
@@ -3941,6 +3945,17 @@ function ghOpenSetup() {
                         </div>
                     `;
                 }).join('');
+                // ISTRUZIONI 13: opzione ADS nel filtro Chi (isola gli appuntamenti Famiglia > ADS legati al papa)
+                const adsSel = state.selectedUsers.includes('ads');
+                usersHtml += `
+                    <div class="flex items-center justify-between gap-1.5 p-1.5 rounded-xl border transition ${adsSel ? 'bg-amber-50/80 border-amber-300' : 'bg-slate-50 border-slate-200 opacity-60'}">
+                        <label class="flex items-center gap-2 cursor-pointer select-none flex-1 min-w-0" onclick="event.stopPropagation()">
+                            <input type="checkbox" onchange="toggleUserFilter('ads')" ${adsSel ? 'checked' : ''} class="w-4 h-4 rounded text-amber-600 focus:ring-0 cursor-pointer">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-400 text-amber-950 shrink-0">ADS</span>
+                            <span class="text-xs font-bold text-slate-800 truncate">Appuntamenti ADS (Famiglia)</span>
+                        </label>
+                    </div>
+                `;
                 usersContainer.innerHTML = usersHtml;
             }
 
@@ -4014,6 +4029,41 @@ function ghOpenSetup() {
             const cCount = document.getElementById('selectedCatsCount');
             if (cCount) cCount.textContent = state.selectedCategories.length;
         }
+        // ISTRUZIONI 13 - Iniziali dei componenti (al posto dei pallini) e supporto ADS
+        const USER_INITIALS = { u1: 'P', u2: 'M', u3: 'A', u4: 'T', u5: 'E', u6: 'C' }; // P=Patrizio M=Manuela A=Asia T=Mattia E=Emma C=Clara
+        function isAdsEvent(ev) {
+            return !!ev && normalizeCategory(ev.category) === 'famiglia' && String(ev.subcategory || '').trim().toUpperCase() === 'ADS';
+        }
+        window.isAdsEvent = isAdsEvent;
+        // Sigla ADS per gli indicatori a badge (Settimana, Giorno, Lista)
+        function adsBadgeHtml(ev) {
+            return isAdsEvent(ev) ? '<span class="px-1 py-0.2 rounded text-[9px] font-black bg-amber-400 text-amber-950 shadow-2xs">ADS</span>' : '';
+        }
+        // Sigle: prima l'autore che ha creato l'evento, poi gli altri componenti assegnati; ADS in coda per Famiglia > ADS
+        function getEventInitialsList(ev, userIds) {
+            const ids = [];
+            const add = uid => { if (uid && USER_INITIALS[uid] && !ids.includes(uid)) ids.push(uid); };
+            if (ev && ev.createdBy) add(ev.createdBy);
+            (userIds || []).forEach(add);
+            if (ev && Array.isArray(ev.subActivities)) ev.subActivities.forEach(s => add(s && s.userId));
+            const list = ids.map(uid => USER_INITIALS[uid]);
+            if (isAdsEvent(ev)) list.push('ADS');
+            return list;
+        }
+        // Blocco a destra: colonne da max 3 righe (se servono piu righe si passa alla doppia colonna), separate da "-"
+        function getEventInitialsHtml(ev, userIds) {
+            const list = getEventInitialsList(ev, userIds);
+            if (!list.length) return '';
+            const cols = [];
+            for (let i = 0; i < list.length; i += 3) cols.push(list.slice(i, i + 3));
+            let n = 0;
+            const colsHtml = cols.map(col => `<div class="flex flex-col items-end">${col.map(l => {
+                n++;
+                return `<span class="text-[11px] font-black leading-[12px] whitespace-nowrap">${l}${n < list.length ? ' -' : ''}</span>`;
+            }).join('')}</div>`).join('');
+            return `<div class="cal-ini flex items-start justify-end gap-1 text-right">${colsHtml}</div>`;
+        }
+
         function getEventsForDate(dateStr) {
             const evs = [];
             state.events.forEach(e => {
@@ -4082,7 +4132,7 @@ function ghOpenSetup() {
                         }
                     });
                 }
-                const hasMatchingUser = eventUsers.some(uid => state.selectedUsers.includes(uid));
+                const hasMatchingUser = eventUsers.some(uid => state.selectedUsers.includes(uid)) || (state.selectedUsers.includes('ads') && isAdsEvent(e));
                 if (!hasMatchingUser) return;
                 const catNorm = normalizeCategory(e.category);
                 if (!state.selectedCategories.includes(catNorm) && !state.selectedCategories.includes(e.category)) return;
@@ -4365,7 +4415,7 @@ function ghOpenSetup() {
                     </div>
                     <div class="flex items-center justify-between gap-1 pt-1 border-t border-black/5">
                         <span class="text-[10px] font-bold opacity-80 truncate">${escapeHtml(ev.subcategory || ev.notes || '')}</span>
-                        <div class="flex items-center gap-0.5 shrink-0">${uBadges}</div>
+                        <div class="flex items-center gap-0.5 shrink-0">${adsBadgeHtml(ev)}${uBadges}</div>
                     </div>
                 </div>
             `;
@@ -4621,7 +4671,7 @@ function ghOpenSetup() {
                                     ${getRecategorizeBadgeHtml(outer, false)}
                                 </div>
                                 <div class="flex items-center gap-1 shrink-0 flex-wrap">
-                                    ${outerUserBadges}
+                                    ${adsBadgeHtml(outer) + outerUserBadges}
                                 </div>
                             </div>
 
@@ -4686,7 +4736,7 @@ function ghOpenSetup() {
                             <div class="flex items-center justify-between gap-1.5 mt-auto pt-1 flex-wrap">
                                 <span class="text-[10px] font-bold opacity-80 truncate">${escapeHtml(outer.subcategory || outer.notes || '')}</span>
                                 <div class="flex items-center gap-1 shrink-0 flex-wrap">
-                                    ${outerUserBadges}
+                                    ${adsBadgeHtml(outer) + outerUserBadges}
                                 </div>
                             </div>
                         </div>
@@ -4878,7 +4928,7 @@ function ghOpenSetup() {
                                 </div>
                                 <div class="flex items-center justify-between gap-0.5 mt-auto pt-0.5">
                                     <span class="text-[8.5px] font-bold opacity-80 truncate">${escapeHtml(ev.subcategory || '')}</span>
-                                    <div class="flex items-center gap-0.5 shrink-0">${uBadges}</div>
+                                    <div class="flex items-center gap-0.5 shrink-0">${adsBadgeHtml(ev)}${uBadges}</div>
                                 </div>
                             </div>
                         `;
@@ -4924,7 +4974,7 @@ function ghOpenSetup() {
                 const dayEvs = getEventsForDate(dateStr);
 
                 html += `
-                    <div onclick="openDayTimelineModal('${dateStr}')"
+                    <div onclick="monthCellClick('${dateStr}')"
                          class="p-1 min-h-[95px] flex flex-col justify-between cursor-pointer transition hover:bg-slate-50 ${isToday ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-400' : 'bg-white'}">
                         <div class="flex items-center justify-between mb-1">
                             <span class="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black ${isToday ? 'bg-indigo-600 text-white' : 'text-slate-800'}">
@@ -4956,20 +5006,15 @@ function ghOpenSetup() {
                                             <div onclick="event.stopPropagation(); openActivityDetailModal(JSON.parse(this.dataset.item))"
                                                  data-item="${escapeHtml(JSON.stringify(item))}"
                                                  title="${escapeHtml(item.title)}: ${timeSpan} (${item.participants.length} familiari)"
-                                                 class="px-1.5 py-1 rounded-lg text-[8px] font-bold flex flex-col justify-center shadow-2xs cursor-pointer hover:brightness-95 transition border border-black/10 leading-tight gap-0.5"
+                                                 class="px-1.5 py-1 rounded-lg text-[8px] font-bold cal-chip-grid shadow-2xs cursor-pointer hover:brightness-95 transition border border-black/10 leading-tight"
                                                  style="background-color:${cat.bgHex}; color:${cat.textHex}">
                                                 <div class="flex items-center justify-between gap-1 min-w-0">
                                                     <div class="truncate flex items-center gap-1 min-w-0">
                                                         <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${cat.borderHex}"></span>
                                                         <span class="truncate font-black text-[8.5px] leading-tight">${escapeHtml(item.title)}</span>
                                                     </div>
-                                                    <div class="flex items-center gap-0.5 shrink-0">
-                                                        ${item.participants.map(p => {
-                                                            const u = usersList.find(x => x.id === p.userId) || { hex: '#334155' };
-                                                            return `<span class="w-2 h-2 rounded-full border border-white/60 shrink-0" style="background-color:${u.hex}"></span>`;
-                                                        }).join('')}
-                                                    </div>
                                                 </div>
+                                                ${getEventInitialsHtml(null, item.participants.map(p => p.userId))}
                                                 ${timeSpan ? `
                                                     <div class="text-[7.5px] font-black opacity-85 truncate tracking-tight leading-none mt-0.5">
                                                         ${timeSpan}
@@ -4991,7 +5036,7 @@ function ghOpenSetup() {
                                         return `
                                             <div onclick="event.stopPropagation(); openEventModal('${ev.id}')"
                                                  title="${escapeHtml(ev.title)} (${timeSpan})"
-                                                 class="px-1.5 py-1 rounded-lg text-[8px] font-bold flex flex-col justify-center shadow-2xs cursor-pointer hover:brightness-95 transition border border-black/5 leading-tight gap-0.5"
+                                                 class="px-1.5 py-1 rounded-lg text-[8px] font-bold cal-chip-grid shadow-2xs cursor-pointer hover:brightness-95 transition border border-black/5 leading-tight"
                                                  style="background-color:${cat.bgHex}; color:${cat.textHex}">
                                                 <div class="flex items-center justify-between gap-1 min-w-0">
                                                     <div class="truncate flex items-center gap-1 min-w-0">
@@ -4999,13 +5044,8 @@ function ghOpenSetup() {
                                                         <span class="truncate font-bold text-[8.5px] leading-tight">${escapeHtml(ev.title)}</span>
                                                         ${ev.needsRecategorize ? `<span class="text-[8px] font-black text-amber-600 shrink-0" title="Categoria non più attiva: spostato in Altro">⚠️</span>` : ''}
                                                     </div>
-                                                    <div class="flex items-center gap-0.5 shrink-0">
-                                                        ${(ev.users || []).map(uid => {
-                                                            const u = usersList.find(x => x.id === uid) || { hex: '#334155' };
-                                                            return `<span class="w-2 h-2 rounded-full border border-white/60 shrink-0" style="background-color:${u.hex}"></span>`;
-                                                        }).join('')}
-                                                    </div>
                                                 </div>
+                                                ${getEventInitialsHtml(ev, ev.users)}
                                                 ${timeSpan ? `
                                                     <div class="text-[7.5px] font-black opacity-85 truncate tracking-tight leading-none mt-0.5">
                                                         ${timeSpan}
@@ -5093,7 +5133,7 @@ function ghOpenSetup() {
                                     </div>
                                     <div class="text-[10px] font-bold opacity-80 truncate">Tutto il giorno ${ev.subcategory || ev.notes ? ` - ${escapeHtml(ev.subcategory || ev.notes)}` : ''}</div>
                                 </div>
-                                <div class="flex items-center gap-1 shrink-0">${uBadges}</div>
+                                <div class="flex items-center gap-1 shrink-0">${adsBadgeHtml(ev)}${uBadges}</div>
                             </div>
                         `;
                     });
@@ -8122,7 +8162,7 @@ function ghOpenSetup() {
                 if (isAllSelected) {
                     state.selectedUsers = [];
                 } else {
-                    state.selectedUsers = [...allUsers];
+                    state.selectedUsers = state.selectedUsers.includes('ads') ? [...allUsers, 'ads'] : [...allUsers];
                 }
             }
             renderApp();
@@ -12522,6 +12562,36 @@ function ghOpenSetup() {
             if (!ev) return;
             $('btnSummaryEdit').style.display = canDel(ev) ? '' : 'none';
             if (!canDel(ev)) info.prepend(make('div', 'text-xs font-black text-amber-700', '🔒 Sola lettura: può modificarlo solo ' + names(ev)));
+
+            // ISTRUZIONI 13 - punto 4: in sola lettura Luogo e Note restano sempre visibili (indicazione discreta se vuoti)
+            const roPlace = $('summaryPlaceBox'), roNotes = $('summaryNotesBox');
+            const roPlaceLink = $('summaryPlaceLink'), roNotesTxt = $('summaryNotesText');
+            let roPlaceEmpty = $('summaryPlaceEmpty'), roNotesEmpty = $('summaryNotesEmpty');
+            if (roPlace && !roPlaceEmpty) {
+                roPlaceEmpty = make('span', 'text-xs font-semibold text-slate-400 italic', 'Nessun luogo indicato');
+                roPlaceEmpty.id = 'summaryPlaceEmpty';
+                roPlace.append(roPlaceEmpty);
+            }
+            if (roNotes && !roNotesEmpty) {
+                roNotesEmpty = make('p', 'text-xs font-semibold text-slate-400 italic', 'Nessuna nota');
+                roNotesEmpty.id = 'summaryNotesEmpty';
+                roNotes.append(roNotesEmpty);
+            }
+            const readOnly = !canDel(ev);
+            const noPlace = !(ev.place && String(ev.place).trim());
+            const noNotes = !(ev.notes && String(ev.notes).trim());
+            if (roPlace) {
+                const emptyShown = readOnly && noPlace;
+                if (emptyShown) roPlace.classList.remove('hidden');
+                if (roPlaceLink) roPlaceLink.style.display = emptyShown ? 'none' : '';
+                roPlaceEmpty.style.display = emptyShown ? '' : 'none';
+            }
+            if (roNotes) {
+                const emptyShown = readOnly && noNotes;
+                if (emptyShown) roNotes.classList.remove('hidden');
+                if (roNotesTxt) roNotesTxt.style.display = emptyShown ? 'none' : '';
+                roNotesEmpty.style.display = emptyShown ? '' : 'none';
+            }
         };
         const save = window.handleSaveEvent;
         window.handleSaveEvent = e => {
@@ -13097,6 +13167,7 @@ function ghOpenSetup() {
             <button type="button" id="btnFsPrev" title="Periodo precedente" class="w-8 h-7 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-black active:scale-95 transition">&#9664;</button>
             <button type="button" id="btnFsToday" title="Torna a oggi" class="flex-1 min-w-[64px] max-w-[110px] h-7 px-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-[11px] font-black truncate active:scale-95 transition"><span id="lblFsPeriod">Oggi</span></button>
             <button type="button" id="btnFsNext" title="Periodo successivo" class="w-8 h-7 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-black active:scale-95 transition">&#9654;</button>
+            <button type="button" id="btnFsAdd" title="Aggiungi appuntamento" aria-label="Aggiungi appuntamento" class="w-8 h-7 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-base font-black leading-none active:scale-95 transition">&#43;</button>
             <button type="button" id="btnFsExit" aria-label="Esci dallo schermo intero" class="h-7 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black active:scale-95 transition">&#10005;</button>
         </div>
         <!-- Riga sotto: + / - / 0 / Rotazione (solo Settimana e Mese) -->
@@ -13264,6 +13335,8 @@ function ghOpenSetup() {
             if (tr) tr.style.display = zoomable ? '' : 'none';
             if (rb) rb.style.boxShadow = (Math.abs(z - 1) > 0.001) ? '0 0 0 2px #fbbf24' : '';
             var rr = $('btnFsRotate'), rl = $('lblFsRot');
+            var ab = $('btnFsAdd');
+            if (ab) ab.style.display = rotAngle ? 'none' : ''; // con vista ruotata (sola consultazione) il + non serve
             if (rr) {
                 rr.style.background = rotAngle ? '#d946ef' : '#6d28d9';
                 rr.style.boxShadow = rotAngle ? '0 0 0 2px #fff' : '';
@@ -13453,6 +13526,31 @@ function ghOpenSetup() {
             for (var i = 0; i < enters.length; i++) enters[i].addEventListener('click', enterFs);
             var fsExit = $('btnFsExit'), fsPrev = $('btnFsPrev'), fsNext = $('btnFsNext'), fsToday = $('btnFsToday'), fsRst = $('btnFsZoomReset');
             if (fsExit) fsExit.addEventListener('click', exitFs);
+
+            // ISTRUZIONI 13 - punto 1: tasto rapido "+" e creazione da giorno vuoto (Mese) in schermo intero
+            function fsAddDate() {
+                var S = window.state, v = currentCalView(), today = toIsoDate(new Date());
+                if (v === 'month') {
+                    var y = S.calendarYear, m = S.calendarMonth, t = new Date();
+                    return (t.getFullYear() === y && t.getMonth() === m) ? today : toIsoDate(new Date(y, m, 1));
+                }
+                if (v === 'week') {
+                    var ws = new Date(S.weekStartDate), we = new Date(ws);
+                    we.setDate(we.getDate() + 6);
+                    return (today >= toIsoDate(ws) && today <= toIsoDate(we)) ? today : toIsoDate(ws);
+                }
+                return toIsoDate(new Date(S.singleDayDate));
+            }
+            // Mese: tocco su giorno vuoto = nuovo appuntamento (solo schermo intero non ruotato); altrimenti scheda del giorno come prima
+            window.monthCellClick = function (ds) {
+                if (isFs() && !rotAngle && typeof window.openEventModal === 'function') window.openEventModal(null, ds, null);
+                else if (typeof window.openDayTimelineModal === 'function') window.openDayTimelineModal(ds);
+            };
+            var fsAdd = $('btnFsAdd');
+            if (fsAdd) fsAdd.addEventListener('click', function () {
+                if (rotAngle || typeof window.openEventModal !== 'function') return; // vista ruotata = sola consultazione
+                window.openEventModal(null, fsAddDate(), null);
+            });
             var fsRot = $('btnFsRotate');
             if (fsRot) fsRot.addEventListener('click', function () { setRot(rotAngle ? 0 : 90); }); // toggle: solo 0° <-> 90°
             var fsZOut = $('btnFsZoomOut'), fsZIn = $('btnFsZoomIn');
